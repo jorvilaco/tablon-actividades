@@ -1,0 +1,446 @@
+// Tablón de actividades: API, login con Discord, bot y recordatorios.
+// Corre en Cloudflare Workers con una base de datos D1 (binding DB).
+
+const TIPOS = {
+  logistica: ['Logística', 0xc48a1d],
+  recursos: ['Recursos y farmeo', 0x6b8a2e],
+  construccion: ['Construcción', 0x9a6b3f],
+  partisanos: ['Partisanos', 0x7a64a0],
+  instruccion: ['Instrucción', 0x2f7d9e],
+  operacion: ['Operación', 0xc0402f],
+};
+const RANKS = ['recluta', 'soldado', 'oficial', 'mando'];
+const DURS = [30, 60, 90, 120, 180];
+const API = 'https://discord.com/api/v10';
+const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
+
+export default {
+  async fetch(req, env, ctx) {
+    try {
+      return await route(req, env, ctx);
+    } catch (e) {
+      if (e instanceof Http) return json(env, { error: e.message }, e.status);
+      console.error(e && e.stack || e);
+      return json(env, { error: 'Error interno del servidor' }, 500);
+    }
+  },
+  async scheduled(_ev, env, ctx) {
+    ctx.waitUntil(tick(env));
+  },
+};
+
+class Http extends Error {
+  constructor(status, msg) { super(msg); this.status = status; }
+}
+const fail = (s, m) => { throw new Http(s, m); };
+
+// ---------- utilidades ----------
+function cors(env) {
+  return {
+    'Access-Control-Allow-Origin': new URL(env.FRONTEND_URL).origin,
+    'Access-Control-Allow-Headers': 'authorization, content-type',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
+function json(env, data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', ...cors(env) },
+  });
+}
+const rand = (n = 24) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+const parse = (s, d) => { try { return JSON.parse(s || ''); } catch { return d; } };
+const rolesMap = env => parse(env.RANGOS, {});
+const mentions = env => parse(env.MENCIONES, {});
+const rankNames = env => ({ recluta: 'Recluta', soldado: 'Soldado', oficial: 'Oficial', mando: 'Mando', ...parse(env.NOMBRES_RANGO, {}) });
+const str = (v, max) => String(v ?? '').trim().slice(0, max);
+
+function rankFromRoles(env, roles) {
+  const map = rolesMap(env);
+  let r = null;
+  for (const k of RANKS) if ((map[k] || []).some(id => roles.includes(String(id)))) r = k;
+  return r || env.RANGO_POR_DEFECTO || 'recluta';
+}
+function memberName(m) {
+  return m.nick || m.user.global_name || m.user.username;
+}
+function memberAvatar(env, m) {
+  if (m.avatar) return `https://cdn.discordapp.com/guilds/${env.GUILD_ID}/users/${m.user.id}/avatars/${m.avatar}.png?size=64`;
+  if (m.user.avatar) return `https://cdn.discordapp.com/avatars/${m.user.id}/${m.user.avatar}.png?size=64`;
+  return '';
+}
+async function saveMember(env, m) {
+  const u = { id: m.user.id, name: memberName(m), avatar: memberAvatar(env, m), rank: rankFromRoles(env, m.roles || []) };
+  await env.DB.prepare(
+    'INSERT INTO users (id,name,avatar,rank,checked) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET name=?2, avatar=?3, rank=?4, checked=?5'
+  ).bind(u.id, u.name, u.avatar, u.rank, Date.now()).run();
+  return u;
+}
+
+// ---------- Discord (bot) ----------
+async function discord(env, method, path, body) {
+  if (!env.DISCORD_BOT_TOKEN) return null;
+  for (let i = 0; i < 2; i++) {
+    const r = await fetch(API + path, {
+      method,
+      headers: { Authorization: 'Bot ' + env.DISCORD_BOT_TOKEN, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (r.status === 429) {
+      const w = parse(await r.text(), {}).retry_after || 1;
+      await new Promise(res => setTimeout(res, Math.min(5, w) * 1000));
+      continue;
+    }
+    if (!r.ok) { console.error('Discord', method, path, r.status, await r.text()); return null; }
+    return r.status === 204 ? {} : r.json();
+  }
+  return null;
+}
+function mentionOf(env, avisar) {
+  const id = mentions(env)[avisar];
+  return id ? `<@&${id}>` : '';
+}
+function messageFor(env, a, { ping = false } = {}) {
+  const [tn, color] = TIPOS[a.tipo] || ['Actividad', 0x888888];
+  const n = a.ids.length, falta = a.min - n, now = Date.now();
+  const ended = a.cancelled || now > a.t + a.dur * MIN;
+  const sec = Math.floor(a.t / 1000);
+  const men = mentionOf(env, a.avisar);
+  let head;
+  if (a.cancelled) head = `~~${a.titulo}~~ se ha cancelado.`;
+  else if (ended) head = `**${a.titulo}** ha terminado.`;
+  else if (falta > 0) head = `Se busca gente para **${a.titulo}**: faltan ${falta} para el mínimo.`;
+  else head = `**${a.titulo}** ya tiene el mínimo de gente.`;
+  const msg = {
+    content: (men && !ended ? men + ' ' : '') + head,
+    allowed_mentions: ping && men ? { roles: [mentions(env)[a.avisar]] } : { parse: [] },
+    embeds: [{
+      title: a.titulo,
+      url: env.FRONTEND_URL,
+      description: a.nota || undefined,
+      color,
+      fields: [
+        { name: 'Cuándo', value: `<t:${sec}:F> (<t:${sec}:R>)`, inline: true },
+        { name: 'Dónde', value: a.region || '—', inline: true },
+        { name: 'Gente', value: `${n} de ${a.min} mín.${a.max ? ` · máx. ${a.max}` : ''}`, inline: true },
+        { name: 'Voz', value: a.voz || '—', inline: true },
+        { name: 'Tipo', value: tn, inline: true },
+        { name: 'Apuntados', value: n ? a.ids.map(id => `<@${id}>`).join(', ').slice(0, 1000) : 'nadie aún' },
+      ],
+      footer: { text: `Creada por ${a.por}${a.r30 ? ' · recordatorio 30 min antes' : ''}${a.rep ? ' · aviso cada hora si falta gente' : ''}` },
+    }],
+    components: [{
+      type: 1,
+      components: [
+        ...(ended ? [] : [
+          { type: 2, style: 3, label: 'Apuntarme', custom_id: 'join:' + a.id },
+          { type: 2, style: 2, label: 'Salir', custom_id: 'leave:' + a.id },
+        ]),
+        { type: 2, style: 5, label: 'Ver en la web', url: env.FRONTEND_URL },
+      ],
+    }],
+  };
+  return msg;
+}
+async function announce(env, a) {
+  if (!env.CHANNEL_ID) return;
+  const m = await discord(env, 'POST', `/channels/${env.CHANNEL_ID}/messages`, messageFor(env, a, { ping: true }));
+  if (m && m.id) await env.DB.prepare('UPDATE activities SET msg_id=?1 WHERE id=?2').bind(m.id, a.id).run();
+}
+async function refreshMessage(env, a) {
+  if (!env.CHANNEL_ID || !a.msg_id) return;
+  const { allowed_mentions, ...m } = messageFor(env, a);
+  await discord(env, 'PATCH', `/channels/${env.CHANNEL_ID}/messages/${a.msg_id}`, { ...m, allowed_mentions: { parse: [] } });
+}
+async function reply(env, a, content, allowed) {
+  if (!env.CHANNEL_ID) return;
+  await discord(env, 'POST', `/channels/${env.CHANNEL_ID}/messages`, {
+    content,
+    allowed_mentions: allowed || { parse: [] },
+    ...(a.msg_id ? { message_reference: { message_id: a.msg_id, fail_if_not_exists: false } } : {}),
+  });
+}
+
+// ---------- datos ----------
+async function getActivities(env, where, binds) {
+  const { results: acts } = await env.DB.prepare(
+    `SELECT a.*, u.name AS por, u.rank AS rango FROM activities a LEFT JOIN users u ON u.id=a.creator_id WHERE ${where} ORDER BY a.t`
+  ).bind(...binds).all();
+  if (!acts.length) return [];
+  const ids = acts.map(a => a.id);
+  const { results: ss } = await env.DB.prepare(
+    `SELECT s.activity_id, u.id, u.name FROM signups s JOIN users u ON u.id=s.user_id WHERE s.activity_id IN (${ids.map(() => '?').join(',')}) ORDER BY s.created`
+  ).bind(...ids).all();
+  return acts.map(a => {
+    const mine = ss.filter(s => s.activity_id === a.id);
+    return {
+      id: a.id, tipo: a.tipo, titulo: a.titulo, t: a.t, dur: a.dur, region: a.region, min: a.min, max: a.max,
+      voz: a.voz, avisar: a.avisar, nota: a.nota, r30: !!a.r30, rep: !!a.rep, cancelled: !!a.cancelled,
+      por: a.por || '—', porId: a.creator_id, rango: a.rango || '',
+      gente: mine.map(s => s.name), ids: mine.map(s => s.id),
+      msg_id: a.msg_id, min_sent: a.min_sent, r30_sent: a.r30_sent, last_rep: a.last_rep, closed: a.closed,
+    };
+  });
+}
+async function getActivity(env, id) {
+  return (await getActivities(env, 'a.id=?1', [id]))[0] || null;
+}
+const pub = a => { const { msg_id, min_sent, r30_sent, last_rep, closed, ...p } = a; return p; };
+
+async function canCreate(env, rank, tipo) {
+  if (rank === 'mando') return true;
+  return !!(await env.DB.prepare('SELECT 1 FROM perms WHERE rank=?1 AND tipo=?2').bind(rank, tipo).first());
+}
+async function permsTable(env) {
+  const { results } = await env.DB.prepare('SELECT rank, tipo FROM perms').all();
+  const p = Object.fromEntries(RANKS.map(r => [r, []]));
+  for (const r of results) p[r.rank]?.push(r.tipo);
+  p.mando = Object.keys(TIPOS);
+  return p;
+}
+
+// Apuntar o quitar a alguien. Devuelve la actividad actualizada.
+async function join(env, ctx, id, user, on) {
+  const a = await getActivity(env, id);
+  if (!a || a.cancelled) fail(404, 'Esa actividad ya no existe.');
+  if (Date.now() > a.t + a.dur * MIN) fail(409, 'Esa actividad ya ha terminado.');
+  if (on) {
+    if (a.ids.includes(user.id)) return a;
+    if (a.max && a.ids.length >= a.max) fail(409, 'Ya está completa.');
+    await env.DB.prepare('INSERT OR IGNORE INTO signups (activity_id,user_id,created) VALUES (?1,?2,?3)').bind(id, user.id, Date.now()).run();
+  } else {
+    await env.DB.prepare('DELETE FROM signups WHERE activity_id=?1 AND user_id=?2').bind(id, user.id).run();
+  }
+  const b = await getActivity(env, id);
+  if (on && !b.min_sent && b.ids.length >= b.min) {
+    await env.DB.prepare('UPDATE activities SET min_sent=1 WHERE id=?1').bind(id).run();
+    ctx.waitUntil(reply(env, b, `¡Ya sois ${b.ids.length} para **${b.titulo}**! Mínimo alcanzado. ${b.ids.map(i => `<@${i}>`).join(' ')}`, { users: b.ids.slice(0, 100) }));
+  }
+  return b;
+}
+
+// ---------- sesión ----------
+async function auth(req, env) {
+  const h = req.headers.get('authorization') || '';
+  const token = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!token) fail(401, 'Tienes que entrar con Discord.');
+  const u = await env.DB.prepare(
+    'SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?1 AND s.expires>?2'
+  ).bind(token, Date.now()).first();
+  if (!u) fail(401, 'La sesión ha caducado. Vuelve a entrar con Discord.');
+  // Cada 15 min se vuelve a leer el rango desde Discord (si el bot ya está en el servidor).
+  if (env.DISCORD_BOT_TOKEN && Date.now() - u.checked > 15 * MIN) {
+    const r = await fetch(`${API}/guilds/${env.GUILD_ID}/members/${u.id}`, { headers: { Authorization: 'Bot ' + env.DISCORD_BOT_TOKEN } });
+    if (r.status === 404) {
+      await env.DB.prepare('DELETE FROM sessions WHERE user_id=?1').bind(u.id).run();
+      fail(403, 'Ya no estás en el servidor del regimiento.');
+    }
+    if (r.ok) return { ...(await saveMember(env, await r.json())), token };
+  }
+  return { ...u, token };
+}
+async function newSession(env, userId) {
+  const token = rand(32);
+  await env.DB.prepare('INSERT INTO sessions (token,user_id,expires) VALUES (?1,?2,?3)').bind(token, userId, Date.now() + 30 * DAY).run();
+  return token;
+}
+const back = (env, frag) => Response.redirect(env.FRONTEND_URL + '#' + frag, 302);
+
+// ---------- rutas ----------
+async function route(req, env, ctx) {
+  const url = new URL(req.url);
+  const p = url.pathname.replace(/\/+$/, '') || '/';
+  const m = req.method;
+  if (m === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env) });
+
+  if (p === '/') return new Response('Tablón de actividades: API en marcha.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+
+  // Login con Discord (flujo con código: el secreto nunca sale del servidor)
+  if (p === '/login' && m === 'GET') {
+    const state = rand(16);
+    await env.DB.prepare('INSERT INTO oauth_states (state,expires) VALUES (?1,?2)').bind(state, Date.now() + 10 * MIN).run();
+    const q = new URLSearchParams({
+      client_id: env.DISCORD_CLIENT_ID, response_type: 'code', scope: 'identify guilds.members.read',
+      redirect_uri: url.origin + '/callback', state, prompt: 'none',
+    });
+    return Response.redirect('https://discord.com/oauth2/authorize?' + q, 302);
+  }
+  if (p === '/callback' && m === 'GET') {
+    if (url.searchParams.get('error')) return back(env, 'login_error=cancelado');
+    const state = url.searchParams.get('state') || '';
+    const ok = await env.DB.prepare('DELETE FROM oauth_states WHERE state=?1 AND expires>?2 RETURNING state').bind(state, Date.now()).first();
+    if (!ok) return back(env, 'login_error=caducado');
+    const tr = await fetch(API + '/oauth2/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code', code: url.searchParams.get('code') || '',
+        redirect_uri: url.origin + '/callback', client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET,
+      }),
+    });
+    if (!tr.ok) { console.error('token', tr.status, await tr.text()); return back(env, 'login_error=discord'); }
+    const { access_token } = await tr.json();
+    const mr = await fetch(`${API}/users/@me/guilds/${env.GUILD_ID}/member`, { headers: { Authorization: 'Bearer ' + access_token } });
+    if (mr.status === 404) return back(env, 'login_error=noguild');
+    if (!mr.ok) { console.error('member', mr.status, await mr.text()); return back(env, 'login_error=discord'); }
+    const u = await saveMember(env, await mr.json());
+    return back(env, 'session=' + await newSession(env, u.id));
+  }
+  // Solo para pruebas en local: entra sin Discord (DEV_LOGIN=1 en .dev.vars, nunca en producción)
+  if (p === '/dev-login' && env.DEV_LOGIN === '1') {
+    const id = url.searchParams.get('id') || '1';
+    const rank = RANKS.includes(url.searchParams.get('rank')) ? url.searchParams.get('rank') : 'recluta';
+    await env.DB.prepare('INSERT INTO users (id,name,avatar,rank,checked) VALUES (?1,?2,\'\',?3,?4) ON CONFLICT(id) DO UPDATE SET name=?2, rank=?3, checked=?4')
+      .bind(id, url.searchParams.get('name') || 'Prueba', rank, Date.now()).run();
+    return back(env, 'session=' + await newSession(env, id));
+  }
+
+  if (p === '/interactions' && m === 'POST') return interactions(req, env, ctx);
+
+  if (!p.startsWith('/api/')) return json(env, { error: 'No encontrado' }, 404);
+  const user = await auth(req, env);
+  const body = m === 'POST' || m === 'PUT' ? await req.json().catch(() => ({})) : {};
+
+  if (p === '/api/me' && m === 'GET') {
+    return json(env, {
+      user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank },
+      perms: await permsTable(env),
+      nombres: rankNames(env),
+      menciones: Object.keys(mentions(env)),
+      discord: !!(env.DISCORD_BOT_TOKEN && env.CHANNEL_ID),
+    });
+  }
+  if (p === '/api/logout' && m === 'POST') {
+    await env.DB.prepare('DELETE FROM sessions WHERE token=?1').bind(user.token).run();
+    return json(env, { ok: true });
+  }
+  if (p === '/api/actividades' && m === 'GET') {
+    const list = await getActivities(env, 'a.cancelled=0 AND a.t + a.dur*60000 > ?1', [Date.now() - DAY]);
+    return json(env, { actividades: list.map(pub) });
+  }
+  if (p === '/api/actividades' && m === 'POST') {
+    const tipo = String(body.tipo || '');
+    if (!TIPOS[tipo]) fail(400, 'Tipo de actividad no válido.');
+    if (!(await canCreate(env, user.rank, tipo))) fail(403, `Tu rango no puede crear actividades de tipo ${TIPOS[tipo][0]}.`);
+    const titulo = str(body.titulo, 70);
+    if (!titulo) fail(400, 'Falta el título.');
+    const now = Date.now();
+    let t = Number(body.t) || now;
+    if (t < now - 5 * MIN) fail(400, 'La hora ya ha pasado.');
+    if (t > now + 60 * DAY) fail(400, 'Como mucho con dos meses de antelación.');
+    const dur = DURS.includes(Number(body.dur)) ? Number(body.dur) : 60;
+    const min = Math.min(60, Math.max(1, Math.floor(Number(body.min) || 1)));
+    let max = Math.min(99, Math.max(0, Math.floor(Number(body.max) || 0)));
+    if (max && max < min) max = 0;
+    const id = rand(6);
+    await env.DB.prepare(
+      `INSERT INTO activities (id,tipo,titulo,t,dur,region,min,max,voz,avisar,nota,r30,rep,creator_id,created,last_rep)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15)`
+    ).bind(id, tipo, titulo, t, dur, str(body.region, 40), min, max, str(body.voz, 30), str(body.avisar, 30),
+      str(body.nota, 300), body.r30 ? 1 : 0, body.rep ? 1 : 0, user.id, now).run();
+    await env.DB.prepare('INSERT INTO signups (activity_id,user_id,created) VALUES (?1,?2,?3)').bind(id, user.id, now).run();
+    const a = await getActivity(env, id);
+    if (a.ids.length >= a.min) await env.DB.prepare('UPDATE activities SET min_sent=1 WHERE id=?1').bind(id).run();
+    ctx.waitUntil(announce(env, a));
+    return json(env, { actividad: pub(a) }, 201);
+  }
+  let mm;
+  if ((mm = p.match(/^\/api\/actividades\/([a-f0-9]+)\/apuntar$/)) && (m === 'POST' || m === 'DELETE')) {
+    const a = await join(env, ctx, mm[1], user, m === 'POST');
+    ctx.waitUntil(refreshMessage(env, a));
+    return json(env, { actividad: pub(a) });
+  }
+  if ((mm = p.match(/^\/api\/actividades\/([a-f0-9]+)$/)) && m === 'DELETE') {
+    const a = await getActivity(env, mm[1]);
+    if (!a || a.cancelled) fail(404, 'Esa actividad ya no existe.');
+    if (a.porId !== user.id && !['oficial', 'mando'].includes(user.rank)) fail(403, 'Solo quien la creó o un oficial puede cancelarla.');
+    await env.DB.prepare('UPDATE activities SET cancelled=1 WHERE id=?1').bind(a.id).run();
+    a.cancelled = true;
+    ctx.waitUntil(Promise.all([
+      refreshMessage(env, a),
+      a.ids.length ? reply(env, a, `**${a.titulo}** se ha cancelado. ${a.ids.map(i => `<@${i}>`).join(' ')}`, { users: a.ids.slice(0, 100) }) : null,
+    ]));
+    return json(env, { ok: true });
+  }
+  if (p === '/api/permisos' && m === 'PUT') {
+    if (user.rank !== 'mando') fail(403, 'Solo el mando cambia los permisos.');
+    const pin = body.perms || {};
+    const rows = [];
+    for (const r of RANKS.slice(0, 3)) for (const tp of pin[r] || []) if (TIPOS[tp]) rows.push([r, tp]);
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM perms WHERE rank IN ('recluta','soldado','oficial')"),
+      ...rows.map(([r, tp]) => env.DB.prepare('INSERT OR IGNORE INTO perms (rank,tipo) VALUES (?1,?2)').bind(r, tp)),
+    ]);
+    return json(env, { perms: await permsTable(env) });
+  }
+  return json(env, { error: 'No encontrado' }, 404);
+}
+
+// ---------- botones del mensaje de Discord ----------
+const hex = s => new Uint8Array((s.match(/../g) || []).map(h => parseInt(h, 16)));
+async function verify(req, env, raw) {
+  const sig = req.headers.get('x-signature-ed25519'), ts = req.headers.get('x-signature-timestamp');
+  if (!sig || !ts || !env.DISCORD_PUBLIC_KEY) return false;
+  const data = new TextEncoder().encode(ts + raw);
+  for (const alg of [{ name: 'Ed25519' }, { name: 'NODE-ED25519', namedCurve: 'NODE-ED25519' }]) {
+    try {
+      const key = await crypto.subtle.importKey('raw', hex(env.DISCORD_PUBLIC_KEY), alg, false, ['verify']);
+      return await crypto.subtle.verify(alg, key, hex(sig), data);
+    } catch { /* probar el siguiente nombre */ }
+  }
+  return false;
+}
+async function interactions(req, env, ctx) {
+  const raw = await req.text();
+  if (!(await verify(req, env, raw))) return new Response('Firma no válida', { status: 401 });
+  const it = JSON.parse(raw);
+  const out = d => new Response(JSON.stringify(d), { headers: { 'content-type': 'application/json' } });
+  if (it.type === 1) return out({ type: 1 });
+  const eph = content => out({ type: 4, data: { content, flags: 64 } });
+  if (it.type === 3 && it.member) {
+    const [act, id] = String(it.data.custom_id || '').split(':');
+    if (act !== 'join' && act !== 'leave') return eph('Botón desconocido.');
+    if (it.guild_id !== env.GUILD_ID) return eph('Esto solo funciona en el servidor del regimiento.');
+    const user = await saveMember(env, it.member);
+    try {
+      const a = await join(env, ctx, id, user, act === 'join');
+      const { allowed_mentions, ...m } = messageFor(env, a);
+      return out({ type: 7, data: { ...m, allowed_mentions: { parse: [] } } });
+    } catch (e) {
+      if (e instanceof Http) return eph(e.message);
+      throw e;
+    }
+  }
+  return eph('No sé hacer eso todavía.');
+}
+
+// ---------- recordatorios (cada 5 minutos) ----------
+async function tick(env) {
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires<?1').bind(now),
+    env.DB.prepare('DELETE FROM oauth_states WHERE expires<?1').bind(now),
+  ]);
+  const list = await getActivities(env, 'a.cancelled=0 AND a.closed=0 AND a.t < ?1', [now + 2 * DAY]);
+  for (const a of list) {
+    if (now > a.t + a.dur * MIN) {
+      await env.DB.prepare('UPDATE activities SET closed=1 WHERE id=?1').bind(a.id).run();
+      await refreshMessage(env, a);
+      continue;
+    }
+    if (a.r30 && !a.r30_sent && a.t > now && a.t - now <= 30 * MIN) {
+      await env.DB.prepare('UPDATE activities SET r30_sent=1 WHERE id=?1').bind(a.id).run();
+      const falta = a.min - a.ids.length;
+      await reply(env, a, `**${a.titulo}** empieza <t:${Math.floor(a.t / 1000)}:R>.${falta > 0 ? ` Aún faltan ${falta}.` : ''} ${a.ids.map(i => `<@${i}>`).join(' ')}`, { users: a.ids.slice(0, 100) });
+      continue;
+    }
+    if (a.rep && a.t > now && a.ids.length < a.min && now - a.last_rep >= HOUR) {
+      await env.DB.prepare('UPDATE activities SET last_rep=?1 WHERE id=?2').bind(now, a.id).run();
+      const men = mentionOf(env, a.avisar);
+      await reply(env, a, `${men ? men + ' ' : ''}Aún faltan ${a.min - a.ids.length} para **${a.titulo}** (<t:${Math.floor(a.t / 1000)}:R>).`,
+        men ? { roles: [mentions(env)[a.avisar]] } : undefined);
+    }
+  }
+}

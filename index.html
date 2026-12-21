@@ -12,6 +12,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#e4e0d2,#13150e);--card:light-dark(#fbfaf5,#1f2219);--ink:light-dark(#1c1e15,#ece9dd);--mute:light-dark(#5b5e4e,#a9ab97);--line:light-dark(#cdc8b4,#363b2b);--olive:light-dark(#39412a,#262c1a);--acc:#e0661b;--ok:light-dark(#3d7a28,#8cc46a);--hd:"Saira Semi Condensed",Arial Narrow,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
 .band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
@@ -127,6 +128,13 @@ label.f input,label.f select,label.f textarea{font-weight:400;padding:9px 10px;m
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;max-width:calc(100vw - 32px);font-size:15px;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+.btn.dc{background:#5865f2;border-color:#5865f2;color:#fff}
+.who{display:flex;align-items:center;gap:8px;background:#2a3019;border:1px solid #5b6440;border-radius:99px;padding:4px 14px 4px 4px;min-height:44px;color:#f1eedf;text-align:left}
+.who img,.who i{width:34px;height:34px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-style:normal;color:#1b0d03;font-weight:700;flex:none}
+.who b{display:block;font-size:15px;line-height:1.15}.who small{display:block;color:#cfd0b8;font-size:13px;line-height:1.15}
+.gate{grid-column:1/-1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:28px;display:grid;gap:12px;justify-items:start}
+.gate h3{font-size:28px}.gate p{margin:0;max-width:60ch}
+#info .body{display:grid;gap:10px;padding:20px}#info h2{font-size:26px}#info p{margin:0}
 </style>
 </head>
 <body>
@@ -142,8 +150,9 @@ label.f input,label.f select,label.f textarea{font-weight:400;padding:9px 10px;m
   <div class="bar">
    <div class="stats" id="stats"></div>
    <div class="ctl">
-    <label for="rol">Ver como</label>
-    <select id="rol"><option value="recluta">Recluta</option><option value="soldado">Soldado</option><option value="oficial">Oficial</option><option value="mando">Mando</option></select>
+    <span id="demo" class="ctl"><label for="rol">Ver como</label>
+    <select id="rol"><option value="recluta">Recluta</option><option value="soldado">Soldado</option><option value="oficial">Oficial</option><option value="mando">Mando</option></select></span>
+    <span id="cuenta"></span>
     <button class="btn ghost" id="manos" type="button">Necesito manos ya</button>
     <button class="btn pri" id="nueva" type="button">Nueva actividad</button>
    </div>
@@ -193,7 +202,7 @@ label.f input,label.f select,label.f textarea{font-weight:400;padding:9px 10px;m
 
 <footer class="band">
  <div class="wrap">
-  <span>Prototipo con actividades y nombres de ejemplo. Lo que cambies se guarda solo en tu navegador.</span>
+  <span id="foot">Prototipo con actividades y nombres de ejemplo. Lo que cambies se guarda solo en tu navegador.</span>
   <button type="button" id="reset">Volver al ejemplo</button>
  </div>
 </footer>
@@ -219,216 +228,10 @@ label.f input,label.f select,label.f textarea{font-weight:400;padding:9px 10px;m
   <div class="fa"><button class="btn" type="button" id="fcancel">Cancelar</button><button class="btn pri" type="submit" id="fok">Publicar</button></div>
  </form>
 </dialog>
+<dialog id="info"><div class="body" id="infob"></div></dialog>
 <div id="toast" role="status"></div>
+<script src="config.js"></script>
 
-<script>
-{
-const T={logistica:{n:'Logística',c:'#c48a1d'},recursos:{n:'Recursos y farmeo',c:'#6b8a2e'},construccion:{n:'Construcción',c:'#9a6b3f'},partisanos:{n:'Partisanos',c:'#7a64a0'},instruccion:{n:'Instrucción',c:'#2f7d9e'},operacion:{n:'Operación',c:'#c0402f'}};
-const RO=['recluta','soldado','oficial','mando'];
-const RN={recluta:'Recluta',soldado:'Soldado',oficial:'Oficial',mando:'Mando'};
-const REG=["Deadlands","Westgate","Callahan's Passage","The Fingers","Great March","Umbral Wildwood","Loch Mór","Reaching Trail","Endless Shore","Farranac Coast"];
-const PL=[
- {n:'En blanco'},
- {n:'Tren de mercancías',tipo:'logistica',titulo:'Tren de suministros al frente',min:3,max:5,dur:90,avisar:'@Logística',nota:'Hace falta un maquinista y gente para cargar y descargar.'},
- {n:'Farmeo de recursos',tipo:'recursos',titulo:'Farmeo de salvamento',min:2,max:4,dur:60,avisar:'@Regimiento',nota:'Traed martillo de recolección. Si alguien tiene camión, mejor.'},
- {n:'Defensas de la facility',tipo:'construccion',titulo:'Defensas de la facility',min:4,max:10,dur:120,avisar:'@Constructores',nota:'Los materiales ya están en el stockpile de la facility.'},
- {n:'Instrucción para reclutas',tipo:'instruccion',titulo:'Instrucción para reclutas',min:3,max:8,dur:60,avisar:'@Reclutas',nota:''},
- {n:'Partisanos',tipo:'partisanos',titulo:'Partisanos en la retaguardia',min:3,max:4,dur:120,avisar:'@Partisanos',nota:''},
- {n:'Operación',tipo:'operacion',titulo:'Operación',min:12,max:30,dur:180,avisar:'@Regimiento',nota:''}
-];
-const P0={recluta:['logistica','recursos','construccion'],soldado:['logistica','recursos','construccion','partisanos'],oficial:Object.keys(T),mando:Object.keys(T)};
-const M=60e3,H=60*M;
-const $=i=>document.getElementById(i);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const r15=t=>Math.ceil(t/(15*M))*15*M;
-const at=(d,h,m)=>{const x=new Date();x.setDate(x.getDate()+d);x.setHours(h,m,0,0);return +x};
-const NM=['Corvo','Tizón','Lince','Pardo','Ámbar','Roble','Cardo','Grulla','Zarza','Bruma','Cierzo','Ocre','Halcón','Ceniza'];
-const fill=(a,n)=>{const o=[...a];for(const x of NM){if(o.length>=n)break;if(!o.includes(x))o.push(x)}return o};
-
-function seed(){
- const now=Date.now();
- return [
-  {id:'a1',tipo:'logistica',titulo:'Tren de suministros al frente',t:r15(now+40*M),dur:90,region:'Deadlands',min:3,max:5,voz:'Logística 1',avisar:'@Logística',por:'Varek',rango:'soldado',gente:['Varek','Mirlo'],r30:true,rep:true,nota:'Salimos del depósito de Westgate con dos vagones de munición. Falta un maquinista y gente para descargar.'},
-  {id:'a2',tipo:'recursos',titulo:'Farmeo de salvamento y refinería',t:now-15*M,dur:60,region:'Westgate',min:2,max:4,voz:'General 2',avisar:'@Regimiento',por:'Nube',rango:'recluta',gente:['Nube','Kessler'],r30:false,rep:false,nota:'Estamos en el campo de chatarra al norte de la ciudad. Traed martillo de recolección.'},
-  {id:'a3',tipo:'construccion',titulo:'Defensas de la facility',t:r15(now+3*H),dur:120,region:"Callahan's Passage",min:6,max:10,voz:'Obras',avisar:'@Constructores',por:'Hierro',rango:'oficial',gente:fill(['Hierro'],4),r30:true,rep:true,nota:'Muros de hormigón y dos búnkeres de ametralladora. Los materiales ya están en el stockpile.'},
-  {id:'a4',tipo:'instruccion',titulo:'Instrucción: logística básica',t:at(1,19,30),dur:60,region:'Westgate',min:3,max:8,voz:'Instrucción',avisar:'@Reclutas',por:'Sauce',rango:'oficial',gente:fill(['Sauce'],5),r30:true,rep:false,nota:'Cargar camiones, usar el stockpile y no perder el material por el camino. Pensada para reclutas.'},
-  {id:'a5',tipo:'partisanos',titulo:'Partisanos en la retaguardia',t:at(2,22,0),dur:120,region:'The Fingers',min:3,max:4,voz:'Sigilo',avisar:'@Partisanos',por:'Mirlo',rango:'soldado',gente:['Mirlo'],r30:true,rep:true,nota:'Cortar suministro enemigo en las carreteras de la costa. Lanzacohetes y explosivos.'},
-  {id:'a6',tipo:'operacion',titulo:'Operación: defensa del puente',t:at(5,20,0),dur:180,region:'Great March',min:15,max:30,voz:'Operaciones',avisar:'@Regimiento',por:'Brea',rango:'mando',gente:fill(['Brea','Hierro'],9),r30:true,rep:true,nota:'Operación grande del regimiento. Brief en voz 15 min antes.'}
- ];
-}
-
-let S;
-function fresh(){return {acts:seed(),rol:'soldado',filtro:'todas',tipo:'',sel:'a1',perm:JSON.parse(JSON.stringify(P0)),draft:null}}
-function load(d){
- if(d&&d.acts){S=d;return}
- try{const x=JSON.parse(localStorage.getItem('tablon-v1'));if(x&&x.acts){S=x;return}}catch(e){}
- S=fresh();
-}
-function save(){try{localStorage.setItem('tablon-v1',JSON.stringify(S))}catch(e){}}
-
-const can=(rol,tipo)=>rol==='mando'||(S.perm[rol]||[]).includes(tipo);
-const mine=a=>a.gente.includes('Tú');
-const isEnd=a=>Date.now()>a.t+a.dur*M;
-const isOn=a=>Date.now()>=a.t&&!isEnd(a);
-const same=(a,b)=>a.toDateString()===b.toDateString();
-function when(a){
- const now=Date.now(),d=new Date(a.t),hm=d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
- if(isEnd(a))return 'Terminó';
- if(isOn(a))return 'En marcha desde las '+hm;
- const df=a.t-now;
- if(df<60*M)return 'En '+Math.max(1,Math.round(df/M))+' min ('+hm+')';
- const n=new Date();if(same(d,n))return 'Hoy, '+hm;
- const m=new Date();m.setDate(m.getDate()+1);if(same(d,m))return 'Mañana, '+hm;
- return d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'short'})+', '+hm;
-}
-function status(a){
- const n=a.gente.length,f=a.min-n;
- if(isEnd(a))return ['Terminada','end'];
- if(isOn(a))return f>0?['En marcha · faltan '+f,'']:['En marcha','go'];
- if(f<=0)return a.max&&n>=a.max?['Completa','ok']:['Listos para salir','ok'];
- return ['Faltan '+f,''];
-}
-const F={ahora:['Ahora',a=>!isEnd(a)&&a.t<=Date.now()+H],hoy:['Hoy',a=>!isEnd(a)&&same(new Date(a.t),new Date())],semana:['Esta semana',a=>!isEnd(a)&&a.t<Date.now()+7*24*H],mias:['Mis apuntes',a=>mine(a)],todas:['Todas',a=>true]};
-
-function render(){
- const acts=[...S.acts].sort((a,b)=>isEnd(a)-isEnd(b)||a.t-b.t);
- const live=acts.filter(a=>!isEnd(a));
- const busc=live.filter(a=>a.gente.length<a.min).length;
- const on=live.filter(a=>isOn(a)).length;
- const today=live.filter(a=>same(new Date(a.t),new Date())||isOn(a));
- const libres=today.reduce((s,a)=>s+Math.max(0,(a.max||a.min)-a.gente.length),0);
- $('stats').innerHTML=`<div class="hot"><b>${busc}</b>buscan gente</div><div><b>${on}</b>en marcha</div><div><b>${libres}</b>plazas libres hoy</div>`;
- $('rol').value=S.rol;
- const nt=Object.keys(T).filter(k=>can(S.rol,k));
- $('nueva').disabled=$('manos').disabled=!nt.length;
- $('tabs').innerHTML=Object.entries(F).map(([k,[n,f]])=>`<button type="button" data-f="${k}" aria-pressed="${S.filtro===k}">${n}<small>${acts.filter(f).length}</small></button>`).join('');
- $('chips').innerHTML=`<button type="button" data-t="" aria-pressed="${!S.tipo}">Todos los tipos</button>`+Object.entries(T).map(([k,v])=>`<button type="button" data-t="${k}" style="--c:${v.c}" aria-pressed="${S.tipo===k}"><span class="dot"></span>${v.n}</button>`).join('');
- const list=acts.filter(F[S.filtro][1]).filter(a=>!S.tipo||a.tipo===S.tipo);
- $('lista').innerHTML=list.length?list.map(card).join(''):`<div class="empty">Nada por aquí. ${nt.length?'Crea una actividad y el bot avisará al regimiento.':'Tu rango aún no puede crear actividades.'}</div>`;
- preview();perms();save();
-}
-function card(a){
- const ty=T[a.tipo],[st,cl]=status(a),n=a.gente.length,cap=Math.max(a.max||0,a.min,n),me=mine(a);
- const full=a.max&&n>=a.max&&!me,boss=a.por==='Tú'||S.rol==='oficial'||S.rol==='mando';
- return `<article class="card${S.sel===a.id?' sel':''}${isEnd(a)?' fin':''}" style="--c:${ty.c}" data-id="${esc(a.id)}">
- <div class="row"><span class="tag">${ty.n}</span><span class="st ${cl}">${esc(st)}</span></div>
- <h3>${esc(a.titulo)}</h3>
- <div class="meta"><span><b>${esc(when(a))}</b></span><span>${esc(a.region)}</span>${a.voz?`<span>Voz: ${esc(a.voz)}</span>`:''}<span>Por ${esc(a.por)} · ${RN[a.rango]||''}</span></div>
- ${a.nota?`<p class="nota">${esc(a.nota)}</p>`:''}
- <div><div class="prog${n>=a.min?' ok':''}"><i style="width:${Math.min(100,n/cap*100)}%"></i><s style="left:calc(${a.min/cap*100}% - 1px)" title="Mínimo"></s></div>
- <div class="cnt"><b>${n}</b> apuntados · mínimo ${a.min}${a.max?' · máximo '+a.max:''}</div></div>
- <div class="ppl">${a.gente.map(p=>`<span class="${p==='Tú'?'me':''}">${esc(p)}</span>`).join('')}</div>
- <div class="acts">${isEnd(a)?'':`<button type="button" class="btn ${me?'':'pri'}" data-j="${esc(a.id)}" ${full?'disabled':''}>${me?'Desapuntarme':full?'Completa':'Apuntarme'}</button>`}<button type="button" class="btn" data-v="${esc(a.id)}">Ver aviso</button>${boss&&!isEnd(a)?`<button type="button" class="btn" data-x="${esc(a.id)}">Cancelar</button>`:''}</div>
-</article>`;
-}
-function preview(){
- const a=S.acts.find(x=>x.id===S.sel)||S.acts[0];
- if(!a){$('preview').innerHTML='<div class="empty">Elige una actividad.</div>';return}
- const ty=T[a.tipo],n=a.gente.length,f=a.min-n;
- const head=f>0?`se busca gente para <b>${esc(a.titulo)}</b>: faltan ${f} para el mínimo.`:`<b>${esc(a.titulo)}</b> ya tiene el mínimo. ¡A por ello!`;
- const men=a.avisar&&a.avisar!=='Sin mención'?`<span class="men">${esc(a.avisar)}</span> `:'';
- const hm=new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
- $('preview').innerHTML=`<div class="dc" style="--c:${ty.c}">
- <div class="av"><svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><rect x="6" y="14" width="52" height="40" rx="3" fill="#7c6a3e"/><path d="M6 22 58 46" stroke="#4d4224" stroke-width="6"/><path d="M20 30h24" stroke="#e0661b" stroke-width="4"/></svg></div>
- <div><div class="who">Tablón<em>BOT</em><small>hoy a las ${hm}</small></div><div>${men}${head}</div></div>
- <div class="emb"><b class="t">${esc(a.titulo)}</b>${a.nota?`<div>${esc(a.nota)}</div>`:''}
-  <div class="f"><div><b>Cuándo</b>${esc(when(a))}</div><div><b>Dónde</b>${esc(a.region)}</div><div><b>Gente</b>${n} de ${a.min} mín.${a.max?' · máx. '+a.max:''}</div><div><b>Voz</b>${esc(a.voz||'—')}</div><div><b>Tipo</b>${ty.n}</div><div><b>Apuntados</b>${esc(a.gente.join(', ')||'nadie aún')}</div></div>
-  <div class="ft">Creada por ${esc(a.por)}${a.r30?' · recordatorio 30 min antes':''}${a.rep?' · aviso cada hora si falta gente':''}</div></div>
- <div class="dcb"><span class="g">Apuntarme</span><span>Salir</span><span>Ver en la web</span></div>
-</div>`;
-}
-function perms(){
- const m=S.rol==='mando';
- $('permsub').textContent=m?'Como mando puedes cambiar qué rangos crean cada tipo. Apuntarse puede todo el mundo.':'Lo decide el mando. Cambia a "Ver como: Mando" para editarlo. Apuntarse puede todo el mundo.';
- $('perms').innerHTML=`<thead><tr><th>Tipo</th>${RO.map(r=>`<th>${RN[r]}</th>`).join('')}</tr></thead><tbody>`+Object.entries(T).map(([k,v])=>`<tr><td style="--c:${v.c}"><span class="dot"></span>${v.n}</td>${RO.map(r=>`<td><input type="checkbox" aria-label="${RN[r]} puede crear ${v.n}" data-p="${r}|${k}" ${can(r,k)?'checked':''} ${!m||r==='mando'?'disabled':''}></td>`).join('')}</tr>`).join('')+'</tbody>';
-}
-
-let tt;
-function toast(s){const e=$('toast');e.textContent=s;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),3200)}
-
-const pad=n=>String(n).padStart(2,'0');
-const dtl=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
-const FIELDS=['f-plant','f-titulo','f-tipo','f-region','f-cuando','f-dur','f-min','f-max','f-voz','f-avisar','f-ahora','f-r30','f-rep','f-nota'];
-const val=e=>e.type==='checkbox'?e.checked:e.value;
-function setv(id,v){const e=$(id);if(e.type==='checkbox')e.checked=!!v;else e.value=v??''}
-function syncTipo(){
- $('f-tipo').innerHTML=Object.entries(T).map(([k,v])=>`<option value="${k}" ${can(S.rol,k)?'':'disabled'}>${v.n}${can(S.rol,k)?'':' (sin permiso)'}</option>`).join('');
-}
-function warn(){
- const t=$('f-tipo').value,ok=can(S.rol,t);
- $('fwarn').hidden=ok;$('fwarn').textContent=ok?'':`Tu rango (${RN[S.rol]}) no puede crear actividades de tipo ${T[t].n}. Elige otro tipo o pídeselo a un oficial.`;
- $('fok').disabled=!ok;$('f-cuando').disabled=$('f-ahora').checked;
-}
-function applyPlant(i){
- const p=PL[i];if(!p||!p.tipo)return;
- setv('f-titulo',p.titulo);setv('f-tipo',p.tipo);setv('f-min',p.min);setv('f-max',p.max);setv('f-dur',p.dur);setv('f-avisar',p.avisar);setv('f-nota',p.nota);
-}
-function openForm(urgent,draft){
- syncTipo();
- $('f-plant').innerHTML=PL.map((p,i)=>`<option value="${i}">${p.n}</option>`).join('');
- $('f-region').innerHTML=REG.map(r=>`<option>${esc(r)}</option>`).join('');
- if(draft){FIELDS.forEach(id=>id in draft&&setv(id,draft[id]))}
- else{
-  $('frm').reset();
-  const first=Object.keys(T).find(k=>can(S.rol,k));
-  const pi=urgent?PL.findIndex(p=>p.tipo==='construccion'&&can(S.rol,'construccion')):PL.findIndex(p=>p.tipo===first);
-  setv('f-plant',Math.max(0,pi));applyPlant(Math.max(0,pi));
-  if(urgent){setv('f-titulo','Hacen falta manos ahora');setv('f-min',3);setv('f-dur',60);setv('f-nota','Estoy con un trabajo que necesita más gente. Venid a voz y os explico.')}
-  if(!can(S.rol,$('f-tipo').value))setv('f-tipo',first);
-  setv('f-cuando',dtl(r15(Date.now()+H)));setv('f-ahora',!!urgent);
- }
- $('ftit').textContent=urgent?'Necesito manos ya':'Nueva actividad';
- warn();
- if(!$('dlg').open)$('dlg').showModal();
- snap();
-}
-function snap(){S.draft=$('dlg').open?Object.fromEntries(FIELDS.map(id=>[id,val($(id))])):null;save()}
-
-$('frm').addEventListener('input',e=>{if(e.target.id==='f-plant')applyPlant(+e.target.value);warn();snap()});
-$('frm').addEventListener('change',()=>{warn();snap()});
-$('fcancel').addEventListener('click',()=>{$('dlg').close()});
-$('dlg').addEventListener('close',()=>{S.draft=null;save()});
-$('frm').addEventListener('submit',e=>{
- e.preventDefault();
- const tipo=$('f-tipo').value;if(!can(S.rol,tipo))return;
- const titulo=$('f-titulo').value.trim();if(!titulo){$('f-titulo').focus();return}
- const ahora=$('f-ahora').checked,ct=$('f-cuando').value;
- const t=ahora||!ct?Date.now():+new Date(ct);
- const min=Math.max(1,+$('f-min').value||1),mx=+$('f-max').value||0;
- const a={id:'u'+Date.now(),tipo,titulo,t,dur:+$('f-dur').value,region:$('f-region').value,min,max:mx&&mx>=min?mx:0,voz:$('f-voz').value.trim(),avisar:$('f-avisar').value,por:'Tú',rango:S.rol,gente:['Tú'],r30:$('f-r30').checked,rep:$('f-rep').checked,nota:$('f-nota').value.trim()};
- S.acts.push(a);S.sel=a.id;if(!F[S.filtro][1](a))S.filtro='todas';S.tipo='';
- $('dlg').close();render();
- toast(`Publicada. El bot avisaría a ${a.avisar==='Sin mención'?'el canal':a.avisar} en Discord.`);
-});
-
-$('rol').addEventListener('change',e=>{S.rol=e.target.value;render()});
-$('nueva').addEventListener('click',()=>openForm(false));
-$('manos').addEventListener('click',()=>openForm(true));
-$('reset').addEventListener('click',()=>{S=fresh();render();toast('Datos de ejemplo restaurados.')});
-document.addEventListener('click',e=>{
- const b=e.target.closest('button,input[data-p]');if(!b)return;
- const d=b.dataset;
- if(d.f){S.filtro=d.f;render()}
- else if('t' in d){S.tipo=d.t;render()}
- else if(d.p){const[r,k]=d.p.split('|'),l=S.perm[r]=S.perm[r]||[];b.checked?l.includes(k)||l.push(k):l.splice(l.indexOf(k),1);render()}
- else if(d.j){const a=S.acts.find(x=>x.id===d.j);if(!a)return;S.sel=a.id;
-  if(mine(a)){a.gente=a.gente.filter(p=>p!=='Tú');toast('Te has desapuntado.')}
-  else{a.gente.push('Tú');toast(a.gente.length===a.min?`¡Mínimo alcanzado! El bot avisaría: ya sois ${a.min}, podéis salir.`:'Apuntado. Te llegaría recordatorio por Discord.')}
-  render()}
- else if(d.v){S.sel=d.v;render();if(innerWidth<980)$('preview').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
- else if(d.x){const a=S.acts.find(x=>x.id===d.x);S.acts=S.acts.filter(x=>x.id!==d.x);if(S.sel===d.x)S.sel=S.acts[0]?.id;render();if(a)toast(`Cancelada. El bot avisaría a los ${a.gente.length} apuntados.`)}
-});
-addEventListener('claude:export',e=>e.detail.setRows('#lista',S.acts.map(a=>({Actividad:a.titulo,Tipo:T[a.tipo].n,'Cuándo':when(a),'Región':a.region,'Mínimo':a.min,'Máximo':a.max||'',Apuntados:a.gente.join(', '),Estado:status(a)[0],Creada_por:a.por,Nota:a.nota}))));
-
-function start(d){
- load(d&&d.acts?d:null);
- render();
- if(S.draft){const dr=S.draft;openForm(false,dr)}
- setInterval(render,60e3);
-}
-window.claude?.hot?.snapshot(()=>S);
-window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
-}
-</script>
+<script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,36 @@
+# Worker del tablón de actividades
+name = "tablon-actividades"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tablon"
+database_id = "9f3b8fd9-823a-43a3-9c56-866eb36ef53a"
+
+# Recordatorios cada 5 minutos
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+# Dirección de la web (GitHub Pages), con la barra final
+FRONTEND_URL = "https://jorvilaco.github.io/tablon-actividades/"
+# Discord Developer Portal → tu aplicación → General Information
+DISCORD_CLIENT_ID = ""
+DISCORD_PUBLIC_KEY = ""
+# Modo desarrollador de Discord → clic derecho en el servidor → Copiar ID
+GUILD_ID = ""
+# Canal donde el bot publica las actividades → clic derecho → Copiar ID
+CHANNEL_ID = ""
+# ID de los roles de Discord que dan cada rango en la web (de menor a mayor; manda el más alto)
+RANGOS = '{"recluta":[],"soldado":[],"oficial":[],"mando":[]}'
+# Rango para quien no tiene ninguno de esos roles
+RANGO_POR_DEFECTO = "recluta"
+# Nombre que se ve en la web para cada rango (opcional)
+NOMBRES_RANGO = '{"recluta":"Recluta","soldado":"Soldado","oficial":"Oficial","mando":"Mando"}'
+# Opciones de "Avisar a" y el ID del rol de Discord al que menciona cada una ("" = sin mención real)
+MENCIONES = '{"@Regimiento":"","@Logística":"","@Constructores":"","@Reclutas":"","@Partisanos":""}'
+
+# Secretos (no van aquí; se ponen con wrangler secret put):
+#   DISCORD_CLIENT_SECRET
+#   DISCORD_BOT_TOKEN

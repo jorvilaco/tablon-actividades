@@ -1,0 +1,63 @@
+-- Base de datos del tablón de actividades (Cloudflare D1)
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,          -- ID de usuario de Discord
+  name TEXT NOT NULL,
+  avatar TEXT NOT NULL DEFAULT '',
+  rank TEXT NOT NULL,           -- recluta | soldado | oficial | mando
+  checked INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_states (
+  state TEXT PRIMARY KEY,
+  expires INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS activities (
+  id TEXT PRIMARY KEY,
+  tipo TEXT NOT NULL,
+  titulo TEXT NOT NULL,
+  t INTEGER NOT NULL,           -- inicio, milisegundos UTC
+  dur INTEGER NOT NULL,         -- minutos
+  region TEXT NOT NULL DEFAULT '',
+  min INTEGER NOT NULL,
+  max INTEGER NOT NULL DEFAULT 0,
+  voz TEXT NOT NULL DEFAULT '',
+  avisar TEXT NOT NULL DEFAULT '',
+  nota TEXT NOT NULL DEFAULT '',
+  r30 INTEGER NOT NULL DEFAULT 1,
+  rep INTEGER NOT NULL DEFAULT 1,
+  creator_id TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  cancelled INTEGER NOT NULL DEFAULT 0,
+  msg_id TEXT,
+  r30_sent INTEGER NOT NULL DEFAULT 0,
+  last_rep INTEGER NOT NULL DEFAULT 0,
+  min_sent INTEGER NOT NULL DEFAULT 0,
+  closed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS activities_t ON activities (t);
+
+CREATE TABLE IF NOT EXISTS signups (
+  activity_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  PRIMARY KEY (activity_id, user_id)
+);
+
+-- Qué rango puede crear cada tipo (el mando siempre puede todo)
+CREATE TABLE IF NOT EXISTS perms (
+  rank TEXT NOT NULL,
+  tipo TEXT NOT NULL,
+  PRIMARY KEY (rank, tipo)
+);
+INSERT OR IGNORE INTO perms (rank, tipo) VALUES
+  ('recluta','logistica'),('recluta','recursos'),('recluta','construccion'),
+  ('soldado','logistica'),('soldado','recursos'),('soldado','construccion'),('soldado','partisanos'),
+  ('oficial','logistica'),('oficial','recursos'),('oficial','construccion'),('oficial','partisanos'),('oficial','instruccion'),('oficial','operacion');
