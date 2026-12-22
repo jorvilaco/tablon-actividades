@@ -14,7 +14,7 @@ En https://discord.com/developers/applications → **New Application** → nombr
 1. **General Information**: copia el **Application ID** y la **Public Key**.
 2. **OAuth2 → Redirects**: añade
    `https://tablon-actividades.vharenorgame.workers.dev/callback`
-3. **Bot**: desactiva **Public Bot** (así solo tú puedes invitarlo).
+3. **Bot**: deja **Public Bot** activado hasta que el administrador del servidor lo haya invitado; con esa opción apagada solo puede invitarlo el dueño de la aplicación. Después, desactívalo.
 4. Los dos secretos se guardan en Cloudflare con tu terminal, desde la carpeta `worker/`.
    Cada comando pide pegar el valor:
    - **OAuth2 → Client Secret → Reset Secret**, cópialo y ejecuta:
@@ -26,7 +26,7 @@ En https://discord.com/developers/applications → **New Application** → nombr
 
 ## 2. Copiar el ID del canal (Jorge)
 
-En Discord: **Ajustes de usuario → Avanzado → Modo desarrollador**. Luego, con clic derecho → **Copiar ID**:
+En Discord, clic derecho en el canal → **Copiar enlace**. El último número del enlace es el ID:
 
 - el **canal** donde el bot publicará las actividades (lo mejor es uno nuevo, por ejemplo #actividades).
 
