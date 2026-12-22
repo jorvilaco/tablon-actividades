@@ -117,5 +117,5 @@ Lo que se guarda ahí manda sobre los valores de `worker/wrangler.toml`, que sol
 
 ## Quién lleva la web
 
-Quien tiene `admin = 1` en la tabla `users` entra en Ajustes y Mensajes aunque su rango sea bajo, y es quien quita el modo pruebas. Se pone a mano, con el ID de Discord de la persona:
+Quien tiene `admin = 1` en la tabla `users` ve en la cabecera el selector «Ver como». De normal usa la web con su rango de Discord y nada más; con «Administrador (todo)» tiene todos los permisos y puede quitar el modo pruebas, y con los demás ve la web como la vería cada nivel o un visitante. Se pone a mano, con el ID de Discord de la persona:
 `npx wrangler d1 execute tablon --remote --command "UPDATE users SET admin=1 WHERE id='ID'"`

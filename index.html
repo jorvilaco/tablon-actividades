@@ -149,6 +149,10 @@ label.f input,label.f select,label.f textarea{font-weight:400;padding:9px 10px;m
 .pt{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-top:20px}
 .pt div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;grid-template-columns:92px minmax(0,1fr);gap:2px 14px;align-content:center}
 .pt img{grid-row:1/3;width:92px;height:auto;align-self:center}.pt h3{font-size:22px;align-self:end}.pt p{font-size:15px;color:var(--mute)}
+.po{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));margin-top:20px}
+.po div{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--oro);border-radius:12px;padding:14px 16px}
+.po h3{font-size:19px;margin-bottom:8px}.po ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.po li{font-size:15px;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--oro) 20%,transparent);overflow-wrap:anywhere}
 .pu{margin:0;padding:0;list-style:none;counter-reset:p;display:grid;gap:12px}
 .pu li{counter-increment:p;display:flex;gap:14px;align-items:center;font-size:18px}
 .pu li::before{content:counter(p);flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--oro);color:#13202f;font:700 21px/1 var(--hd)}
@@ -306,6 +310,7 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
 Aquí hay sitio para quien quiere primera línea y para quien prefiere conducir un camión, levantar una base o llevar una fábrica.</p></div><img src="img/casco.svg" alt=""></section>
   <section><h2>Qué hacemos</h2><p class="pi" id="p-hacemos">De todo lo que hace falta para ganar una guerra. Te apuntas a lo que te apetezca.</p><div class="pt"><div style="--c:var(--oro)"><img src="img/logistica.svg" alt=""><h3>Logística</h3><p>Trenes, camiones y barcos para que al frente no le falte de nada.</p></div><div style="--c:var(--oro)"><img src="img/recursos.svg" alt=""><h3>Recursos y farmeo</h3><p>Recoger material y refinarlo: de aquí sale todo lo demás.</p></div><div style="--c:var(--oro)"><img src="img/construccion.svg" alt=""><h3>Construcción</h3><p>Búnkeres, defensas y facilities que aguantan la guerra.</p></div><div style="--c:var(--oro)"><img src="img/partisanos.svg" alt=""><h3>Partisanos</h3><p>Grupos pequeños que cortan el suministro enemigo en su retaguardia.</p></div><div style="--c:var(--oro)"><img src="img/instruccion.svg" alt=""><h3>Instrucción</h3><p>Clases para aprender desde cero, con gente que tiene paciencia.</p></div><div style="--c:var(--oro)"><img src="img/operacion.svg" alt=""><h3>Operaciones</h3><p>Ataques y defensas coordinados con todo el batallón.</p></div></div></section>
   <section><h2>Cómo unirte</h2><ol class="pu" id="p-unirse"><li>Entra en nuestro Discord.</li><li>Preséntate y pide el alta como recluta.</li><li>Apúntate a una instrucción o a una actividad y ven a voz.</li></ol><div class="acts pb"><a class="btn pri p-dc" target="_blank" rel="noopener" hidden>Unirme en Discord</a><button type="button" class="btn" id="login2">Ya soy miembro: entrar al tablón</button></div></section>
+  <section id="p-ofi" hidden><h2>Nuestros oficiales</h2><p>Todas las generaciones, desde la primera.</p><div class="po" id="p-oficiales"></div></section>
  </div>
 </main>
 

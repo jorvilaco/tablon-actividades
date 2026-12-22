@@ -72,21 +72,24 @@ function save(){try{
 }catch(e){}}
 
 // ---------- servidor ----------
+let VC='';   // «Ver como»: '' = mi rango, 'admin' = todo, 'visita' = sin entrar, o un nivel. El servidor solo hace caso a quien lleva la web.
+try{VC=sessionStorage.getItem('tablon-ver')||''}catch(e){}
+function verComo(v){VC=v;try{sessionStorage.setItem('tablon-ver',v)}catch(e){}}
 async function api(path,method='GET',body){
- const r=await fetch(API+path,{method,headers:{authorization:'Bearer '+token,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+ const r=await fetch(API+path,{method,headers:{authorization:'Bearer '+token,...(VC&&VC!=='visita'?{'x-ver-como':VC}:{}),...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({}));
  if(r.status===401){logoutLocal();throw new Error(j.error||'La sesión ha caducado.')}
  if(!r.ok)throw new Error(j.error||'Error '+r.status);
  return j;
 }
-function logoutLocal(){token='';U=null;ESPERA=false;MSG=AJ=null;$('men').innerHTML=$('aju').innerHTML='';S.acts=[];try{localStorage.removeItem(TK)}catch(e){};render()}
+function logoutLocal(){verComo('');token='';U=null;ESPERA=false;MSG=AJ=null;$('men').innerHTML=$('aju').innerHTML='';S.acts=[];try{localStorage.removeItem(TK)}catch(e){};render()}
 let ESPERA=!!token;   // hay sesión guardada y aún no ha contestado el servidor
 async function loadLive(){
  api('/api/portada').then(r=>{PORT=r.portada||{};if(!U)render()}).catch(()=>{});
  if(!token){render();return}
  try{
   const me=await api('/api/me');
-  U=me.user;ESPERA=false;S.rol=U.rank;S.perm=me.perms;Object.assign(RN,me.nombres||{});AV=me.avisos||AV;MENC=me.menciones&&me.menciones.length?me.menciones:null;
+  U=me.user;ESPERA=false;if(VC&&!U.lleva)verComo('');S.rol=U.rank;S.perm=me.perms;Object.assign(RN,me.nombres||{});AV=me.avisos||AV;MENC=me.menciones&&me.menciones.length?me.menciones:null;
   await loadList();
  }catch(e){ESPERA=false;toast(e.message);render()}
 }
@@ -277,7 +280,7 @@ const AJS={
   return `<p class="hint">Dónde anuncia el bot cada tipo de actividad.${AJ.pruebas?' <b>Ahora está el modo pruebas:</b> puedes dejarlo preparado, pero no se usa hasta que se quite.':''} Si falta un canal, dale al bot «Tablón» permiso para verlo y escribir en él.</p><div class="fg">${s('general','Canal general','El de pruebas')}${Object.entries(T).map(([k,v])=>s(k,v.n,'El general')).join('')}</div>`}],
  menciones:['Menciones',()=>`<p class="hint">Las opciones de «Avisar a» y el rol de Discord al que avisa cada una.${AJ.pruebas?' En modo pruebas no se avisa a ningún rol.':''}</p>${AM.map((x,i)=>`<div class="mrow"><input data-mn="${i}" maxlength="30" value="${esc(x.n)}" aria-label="Nombre" placeholder="@Logística"><select data-mr="${i}" aria-label="Rol de Discord">${opt('','Sin avisar a nadie',x.r)}${(AJ.roles||[]).map(r=>opt(r.id,r.name+(r.men?'':' · no mencionable'),x.r)).join('')}</select><button type="button" class="mini" data-mq="${i}">Quitar</button></div>`).join('')}<div><button type="button" class="mini" data-ma="1">Añadir otra</button></div><p class="hint">«No mencionable»: el aviso sale, pero no le suena a nadie hasta que en Discord se active «Permitir que cualquiera mencione este rol».</p>`],
  avisos:['Recordatorios',()=>`<div class="fg"><label class="f">Recordatorio antes de empezar<select data-c="antes">${[15,30,60].map(n=>opt(String(n),txtAntes(n)+' antes',String(AJ.avisos.antes))).join('')}</select></label><label class="f">Si falta gente, repetir el aviso<select data-c="cada">${[1,2,3,6].map(n=>opt(String(n),txtCada(n)[0].toUpperCase()+txtCada(n).slice(1),String(AJ.avisos.cada))).join('')}</select></label></div>`],
- portada:['Portada pública',()=>{const p=portada(AJ.portada);return `<p class="hint">Lo que ve en 1erbh.com quien no ha entrado. No pongas aquí nada que no pueda leer el enemigo.</p><label class="f">Lema, bajo el nombre<input data-c="lema" maxlength="160" value="${esc(p.lema)}"></label><label class="f">Quiénes somos<textarea data-c="quienes" rows="6" maxlength="1500">${esc(p.quienes)}</textarea></label><label class="f">Qué hacemos<textarea data-c="hacemos" rows="2" maxlength="600">${esc(p.hacemos)}</textarea></label><label class="f">Cómo unirse (un paso por línea)<textarea data-c="unirse" rows="4" maxlength="800">${esc(p.unirse)}</textarea></label><label class="f">Invitación de Discord (sin ella no sale el botón de unirse)<input data-c="discord" type="url" maxlength="100" value="${esc(p.discord)}" placeholder="https://discord.gg/…"></label>`}],
+ portada:['Portada pública',()=>{const p=portada(AJ.portada);return `<p class="hint">Lo que ve en 1erbh.com quien no ha entrado. No pongas aquí nada que no pueda leer el enemigo.</p><label class="f">Lema, bajo el nombre<input data-c="lema" maxlength="160" value="${esc(p.lema)}"></label><label class="f">Quiénes somos<textarea data-c="quienes" rows="6" maxlength="1500">${esc(p.quienes)}</textarea></label><label class="f">Qué hacemos<textarea data-c="hacemos" rows="2" maxlength="600">${esc(p.hacemos)}</textarea></label><label class="f">Cómo unirse (un paso por línea)<textarea data-c="unirse" rows="4" maxlength="800">${esc(p.unirse)}</textarea></label><label class="f">Oficiales (una generación por línea: nombre, dos puntos y las personas separadas por comas; vacío = no sale)<textarea data-c="oficiales" rows="10" maxlength="4000">${esc(p.oficiales)}</textarea></label><label class="f">Invitación de Discord (sin ella no sale el botón de unirse)<input data-c="discord" type="url" maxlength="100" value="${esc(p.discord)}" placeholder="https://discord.gg/…"></label>`}],
 };
 const SINDC='<p class="warn">Discord no contesta ahora mismo. Recarga en un minuto.</p>';
 function ajuSec(k){
@@ -332,8 +335,10 @@ async function ajuDo(b){
 // ---------- portada pública ----------
 let PORT={},AV={antes:30,cada:1};
 const txtAntes=m=>m===60?'1 h':m+' min',txtCada=h=>h===1?'cada hora':`cada ${h} horas`;
-const PDEF={lema:'Regimiento de habla hispana de Foxhole',quienes:$('p-quienes').textContent,hacemos:$('p-hacemos').textContent,unirse:[...$('p-unirse').children].map(l=>l.textContent).join('\n'),discord:''};
-const portada=p=>Object.fromEntries(Object.entries(PDEF).map(([k,v])=>[k,p&&p[k]||v]));
+// Una generación por línea: «Nombre: persona, persona»
+const OFI='Primera Generación: Loga, Loboro, bilblack, Escorpion, darender\nSegunda Generación: Sota, warwizar\nTercera Generación: Chipa, Guazo, Alfa, Aba, Slip, Chiunder, Cindor\nCuarta Generación: Zolvil, Ocho, Pinga, rotten\nQuinta Generación: Makkinius, Pepo, Galaxy, Otton, Blackrazor, Kemolo, AguMan, Trom\nSexta Generación: Jp, Deccoco, Eduardo, Aguillar, Homelo, Etrius, Derpy\nSéptima Generación: Mexican, Jhonspace, Deccida, Nova\nOctava Generación: Overstein, 123, Edwin\nNovena Generación: Tatto, Fran, Sanchez, Alex\nDécima Generación: Emilio, Miguii, Coletas\nUndécima Generación: Neyru, JAntonio\nDuodécima Generación: Kaos, Javoncio\nDecimotercera Generación: Gatero, Medicodelapala, Quettatos, Drinka\nDecimocuarta Generación: Cancervero, Pela, EzeMartinez\nDecimoquinta Generación (Generación Maldita): Salva, Pablo, DonManue\nDecimosexta Generación: Lazzar';
+const PDEF={oficiales:OFI,lema:'Regimiento de habla hispana de Foxhole',quienes:$('p-quienes').textContent,hacemos:$('p-hacemos').textContent,unirse:[...$('p-unirse').children].map(l=>l.textContent).join('\n'),discord:''};
+const portada=p=>Object.fromEntries(Object.entries(PDEF).map(([k,v])=>[k,k==='oficiales'?p?.[k]??v:p&&p[k]||v]));
 function pintaPortada(fuera){
  const p=portada(PORT);
  $('h-tit').textContent=fuera?'Primer Batallón Hispanohablante':'Tablón de actividades';
@@ -341,6 +346,9 @@ function pintaPortada(fuera){
  document.title=fuera?'1erBH · Primer Batallón Hispanohablante de Foxhole':'Tablón de actividades';
  $('p-quienes').textContent=p.quienes;$('p-hacemos').textContent=p.hacemos;
  $('p-unirse').innerHTML=p.unirse.split('\n').filter(x=>x.trim()).map(x=>`<li>${esc(x.trim())}</li>`).join('');
+ const gen=p.oficiales.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.indexOf(':');return [i<0?'':l.slice(0,i).trim(),l.slice(i+1).split(',').map(x=>x.trim()).filter(Boolean)]}).filter(g=>g[1].length);
+ $('p-ofi').hidden=!gen.length;
+ $('p-oficiales').innerHTML=gen.map(([t,n])=>`<div>${t?`<h3>${esc(t)}</h3>`:''}<ul>${n.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
  const ok=/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/.test(p.discord);
  document.querySelectorAll('.p-dc').forEach(a=>{a.hidden=!fuera||!ok;if(ok)a.href=p.discord});
  document.querySelectorAll('[data-av]').forEach(s=>{s.textContent=s.dataset.av==='antes'?txtAntes(AV.antes):txtCada(AV.cada)});
@@ -348,19 +356,20 @@ function pintaPortada(fuera){
 
 // ---------- pintar ----------
 function account(){
- $('demo').hidden=LIVE;
+ $('demo').hidden=LIVE&&!U?.lleva;
+ if(U?.lleva){const v=VC;$('rol').innerHTML=[['','Normal (mi rango)'],['admin','Administrador (todo)'],['visita','Visitante (sin entrar)'],...RO.map(k=>[k,RN[k]])].map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');$('rol').value=v}
  $('reset').hidden=LIVE;
  $('foot').textContent=LIVE?'Web del Primer Batallón Hispanohablante. Hecha por el regimiento, sin relación con Siege Camp, los creadores de Foxhole.':'Prototipo con actividades y nombres de ejemplo. Lo que cambies se guarda solo en tu navegador.';
  if(!LIVE){$('cuenta').innerHTML='';return}
- if(!U){$('cuenta').innerHTML='<button class="btn btn-discord" type="button" id="login">Entrar con Discord</button>';return}
+ if(!U||VC==='visita'){$('cuenta').innerHTML='<button class="btn btn-discord" type="button" id="login">Entrar con Discord</button>';return}
  const av=/^https:\/\/cdn\.discordapp\.com\//.test(U.avatar||'')?`<img src="${esc(U.avatar)}" alt="">`:`<i>${esc(((U.name||'').replace(/^\s*\[[^\]]*\]\s*/,'')||'?')[0].toUpperCase())}</i>`;
  $('cuenta').innerHTML=`<button class="who" type="button" id="yo" aria-label="Tu cuenta">${av}<span><b>${esc(U.name)}</b><small>${esc(U.title||RN[U.rank]||U.rank)}</small></span></button>`;
 }
 function render(){
  account();
- const fuera=LIVE&&!U&&!ESPERA;pintaPortada(fuera);
- $('pub').hidden=!fuera;$('tab').hidden=$('how').hidden=fuera;$('nueva').hidden=$('manos').hidden=LIVE&&!U;
- if(LIVE&&!U){
+ const nadie=LIVE&&(!U||VC==='visita'),fuera=nadie&&!ESPERA;pintaPortada(fuera);
+ $('pub').hidden=!fuera;$('tab').hidden=$('how').hidden=fuera;$('nueva').hidden=$('manos').hidden=nadie;
+ if(nadie){
   $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=$('cal').hidden=$('rec').hidden=$('est').hidden=$('sug').hidden=$('men').hidden=$('aju').hidden=$('ban').hidden=true;document.querySelector('aside').hidden=false;$('tab').classList.remove('calv');$('lista').hidden=false;
   $('nueva').disabled=$('manos').disabled=true;
   $('lista').innerHTML='<div class="empty">Cargando…</div>';
@@ -374,7 +383,7 @@ function render(){
  const today=live.filter(a=>same(new Date(a.t),new Date())||isOn(a));
  const libres=today.reduce((s,a)=>s+Math.max(0,(a.max||a.min)-a.gente.length),0);
  $('stats').innerHTML=`<div class="hot"><b>${busc}</b>buscan gente</div><div><b>${on}</b>en marcha</div><div><b>${libres}</b>plazas libres hoy</div>`;
- $('rol').value=S.rol;
+ if(!LIVE)$('rol').value=S.rol;
  const nt=Object.keys(T).filter(k=>can(S.rol,k));
  $('nueva').disabled=$('manos').disabled=!nt.length;
  $('views').hidden=false;
@@ -689,7 +698,12 @@ $('frm').addEventListener('submit',async e=>{
 });
 
 // ---------- eventos ----------
-$('rol').addEventListener('change',e=>{S.rol=e.target.value;render()});
+$('rol').addEventListener('change',async e=>{
+ if(!LIVE){S.rol=e.target.value;render();return}
+ verComo(e.target.value);MSG=AJ=REC=EST=SUG=null;$('men').innerHTML=$('aju').innerHTML='';
+ await loadLive();scrollTo(0,0);
+ toast(!VC?'Vuelves a tu rango.':VC==='visita'?'Así la ve quien no ha entrado.':VC==='admin'?'Tienes todos los permisos. Lo que hagas es real y sale a tu nombre.':`Ves la web como ${RN[VC]}. Lo que hagas es real y sale a tu nombre.`);
+});
 $('nueva').addEventListener('click',()=>openForm(false));
 $('manos').addEventListener('click',()=>openForm(true));
 $('reset').addEventListener('click',()=>{S=fresh();render();loadExtra();toast('Datos de ejemplo restaurados.')});

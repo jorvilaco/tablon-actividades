@@ -38,7 +38,7 @@ const fail = (s, m) => { throw new Http(s, m); };
 function cors(env) {
   return {
     'Access-Control-Allow-Origin': new URL(env.FRONTEND_URL).origin,
-    'Access-Control-Allow-Headers': 'authorization, content-type',
+    'Access-Control-Allow-Headers': 'authorization, content-type, x-ver-como',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -414,7 +414,16 @@ async function join(env, ctx, id, user, on, puesto = null) {
 }
 
 // ---------- sesión ----------
+// «Ver como»: quien lleva la web (admin en la base de datos) la usa de normal con su rango y nada más.
+// Si lo elige en la web, prueba con los permisos de otro nivel o con todos ('admin'). No cambia su rango guardado.
 async function auth(req, env) {
+  const u = await sesion(req, env);
+  const como = req.headers.get('x-ver-como');
+  if (!u.admin) return { ...u, admin: 0, lleva: false };
+  if (como === 'admin') return { ...u, rank: 'mando', title: 'Administrador', lleva: true };
+  return { ...u, admin: 0, lleva: true, ...(RANKS.includes(como) ? { rank: como, title: '' } : {}) };
+}
+async function sesion(req, env) {
   const h = req.headers.get('authorization') || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
   if (!token) fail(401, 'Tienes que entrar con Discord.');
@@ -500,7 +509,7 @@ async function route(req, env, ctx) {
 
   if (p === '/api/me' && m === 'GET') {
     return json(env, {
-      user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank, title: user.title || '', admin: !!user.admin,
+      user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank, title: user.title || '', admin: !!user.admin, lleva: user.lleva,
         jefe: esJefe(user), editar: puedeEditar(env, user), escribir: puedeEscribir(env, user) },
       perms: await permsTable(env),
       nombres: env.cfg.nombres,
@@ -782,7 +791,7 @@ async function validar(env, user, k, b) {
   if (k === 'portada') {
     const discord = str(b.discord, 100);
     if (discord && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/.test(discord)) fail(400, 'La invitación tiene que ser un enlace de Discord, como https://discord.gg/abc123');
-    return { lema: str(b.lema, 160), quienes: str(b.quienes, 1500), hacemos: str(b.hacemos, 600), unirse: str(b.unirse, 800), discord };
+    return { lema: str(b.lema, 160), quienes: str(b.quienes, 1500), hacemos: str(b.hacemos, 600), unirse: str(b.unirse, 800), oficiales: str(b.oficiales, 4000), discord };
   }
   if (k === 'pruebas') {
     if (!user.admin) fail(403, 'El modo pruebas solo lo cambia quien lleva la web.');
