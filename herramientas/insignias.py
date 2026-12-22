@@ -2,7 +2,7 @@
 Uso: python3 -I herramientas/insignias.py     (desde la raíz del repo)"""
 import math, pathlib
 N, S1, S2, S3, G1, G2, G3, C1, C2, T = '#13202f', '#5f7b98', '#3e536c', '#a9bfcc', '#f3b54f', '#c98b2c', '#8a5a17', '#f1efe8', '#b9b8b2', '#2f4d63'
-OUT = pathlib.Path('img')
+OUT = pathlib.Path('herramientas/svg')   # de aquí a img/*.webp con herramientas/exportar.py
 
 def pol(k, cx=100, cy=106):
     return ' '.join(f'{cx+(x-cx)*k:.1f},{cy+(y-cy)*k:.1f}' for x, y in [(100, 4), (178, 38), (171, 150), (100, 212), (29, 150), (22, 38)])

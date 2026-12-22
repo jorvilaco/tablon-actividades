@@ -206,7 +206,7 @@ function sugList(){
  if(!SUG){$('slista').innerHTML='<div class="empty">Cargando…</div>';return}
  const l=SUG.filter(g=>!SF||g.estado===SF).sort((a,b)=>(a.estado==='descartada')-(b.estado==='descartada')||(a.estado==='hecha')-(b.estado==='hecha')||b.votos-a.votos||b.t-a.t);
  const n=k=>SUG.filter(g=>g.estado===k).length;
- $('slista').innerHTML=`<div class="tabs">${[['','Todas',SUG.length],...Object.entries(ESTADO).map(([k,v])=>[k,v,n(k)])].map(([k,v,c])=>`<button type="button" data-sf="${k}" aria-pressed="${SF===k}">${v}<small>${c}</small></button>`).join('')}</div>`+(l.length?l.map(g=>`<article class="sg"><button type="button" class="voto" data-sv="${esc(g.id)}" aria-pressed="${!!g.mio}" aria-label="${g.mio?'Quitar mi voto':'Votar'}"><b>${g.votos}</b>${g.mio?'Votada':'Votar'}</button><div><span class="est-t ${esc(g.estado)}">${ESTADO[g.estado]||''}</span><h3>${esc(g.titulo)}</h3>${g.texto?`<p>${esc(g.texto)}</p>`:''}<div class="meta"><span>${esc(g.por)}</span><span>${new Date(g.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}</span></div>${g.respuesta?`<p class="resp"><b>Respuesta:</b> ${esc(g.respuesta)}</p>`:''}${U&&(U.jefe||g.porId===U.id)?`<div class="acts" style="margin-top:8px">${U.jefe?`<button type="button" class="mini" data-se="${esc(g.id)}">Cambiar estado</button>`:''}<button type="button" class="mini" data-sx="${esc(g.id)}">Borrar</button></div>`:''}</div></article>`).join(''):`<div class="empty"><img src="img/casco.svg" alt="">${SF?'No hay ninguna así.':'Todavía no hay sugerencias. La primera puede ser la tuya.'}</div>`);
+ $('slista').innerHTML=`<div class="tabs">${[['','Todas',SUG.length],...Object.entries(ESTADO).map(([k,v])=>[k,v,n(k)])].map(([k,v,c])=>`<button type="button" data-sf="${k}" aria-pressed="${SF===k}">${v}<small>${c}</small></button>`).join('')}</div>`+(l.length?l.map(g=>`<article class="sg"><button type="button" class="voto" data-sv="${esc(g.id)}" aria-pressed="${!!g.mio}" aria-label="${g.mio?'Quitar mi voto':'Votar'}"><b>${g.votos}</b>${g.mio?'Votada':'Votar'}</button><div><span class="est-t ${esc(g.estado)}">${ESTADO[g.estado]||''}</span><h3>${esc(g.titulo)}</h3>${g.texto?`<p>${esc(g.texto)}</p>`:''}<div class="meta"><span>${esc(g.por)}</span><span>${new Date(g.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}</span></div>${g.respuesta?`<p class="resp"><b>Respuesta:</b> ${esc(g.respuesta)}</p>`:''}${U&&(U.jefe||g.porId===U.id)?`<div class="acts" style="margin-top:8px">${U.jefe?`<button type="button" class="mini" data-se="${esc(g.id)}">Cambiar estado</button>`:''}<button type="button" class="mini" data-sx="${esc(g.id)}">Borrar</button></div>`:''}</div></article>`).join(''):`<div class="empty"><img src="img/casco.webp" alt="">${SF?'No hay ninguna así.':'Todavía no hay sugerencias. La primera puede ser la tuya.'}</div>`);
 }
 function sugEstado(g){
  dlg(`<h2>Estado de la sugerencia</h2><p><b>${esc(g.titulo)}</b></p><label class="f">Estado<select id="se-e">${Object.entries(ESTADO).map(([k,v])=>`<option value="${k}" ${g.estado===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Respuesta (opcional)<textarea id="se-r" rows="3" maxlength="300">${esc(g.respuesta)}</textarea></label><div class="fa"><button class="btn" type="button" data-close="1">Cancelar</button><button class="btn pri" type="button" data-sg="${esc(g.id)}">Guardar</button></div>`);
@@ -397,7 +397,7 @@ function render(){
  $('views').querySelector('[data-vista=men]').hidden=!U?.escribir;$('views').querySelector('[data-vista=aju]').hidden=!U?.jefe;
  const cal=S.vista==='cal';
  const ex=S.vista in BAN;$('views').querySelector('[data-vista=sug]').hidden=!LIVE;
- $('ban').hidden=!ex;if(ex&&$('ban').dataset.v!==S.vista){const[k,h,p,z]=BAN[S.vista];$('ban').dataset.v=S.vista;$('ban').style.backgroundImage=`linear-gradient(90deg,#2f4d63 34%,transparent 58%),url(img/escena-${z||k}.svg)`;$('ban').innerHTML=`<img src="img/${k}.svg" alt=""><div><h2>${h}</h2><p>${p}</p></div>`}
+ $('ban').hidden=!ex;if(ex&&$('ban').dataset.v!==S.vista){const[k,h,p,z]=BAN[S.vista];$('ban').dataset.v=S.vista;$('ban').style.backgroundImage=`linear-gradient(90deg,#2f4d63 34%,transparent 58%),url(img/escena-${z||k}.webp)`;$('ban').innerHTML=`<img src="img/${k}.webp" alt=""><div><h2>${h}</h2><p>${p}</p></div>`}
  $('tabs').hidden=$('lista').hidden=cal||ex;$('chips').hidden=ex;$('cal').hidden=!cal;$('rec').hidden=S.vista!=='rec';$('est').hidden=S.vista!=='est';$('sug').hidden=S.vista!=='sug';$('men').hidden=S.vista!=='men';$('aju').hidden=S.vista!=='aju';
  document.querySelector('aside').hidden=ex;$('tab').classList.toggle('calv',cal||ex);
  $('tabs').innerHTML=Object.entries(F).map(([k,[n,f]])=>`<button type="button" data-f="${k}" aria-pressed="${S.filtro===k}">${n}<small>${acts.filter(f).length}</small></button>`).join('');
@@ -406,7 +406,7 @@ function render(){
  else if(cal)calendar(acts.filter(a=>!S.tipo||a.tipo===S.tipo));
  else{
   const list=acts.filter(F[S.filtro][1]).filter(a=>!S.tipo||a.tipo===S.tipo);
-  $('lista').innerHTML=list.length?list.map(a=>card(a)).join(''):`<div class="empty"><img src="img/casco.svg" alt="">Nada por aquí. ${nt.length?'Crea una actividad y el bot avisará al regimiento.':'Tu rango aún no puede crear actividades.'}</div>`;
+  $('lista').innerHTML=list.length?list.map(a=>card(a)).join(''):`<div class="empty"><img src="img/casco.webp" alt="">Nada por aquí. ${nt.length?'Crea una actividad y el bot avisará al regimiento.':'Tu rango aún no puede crear actividades.'}</div>`;
  }
  if(DET&&$('info').open){const a=S.acts.find(x=>x.id===DET);if(a)detail(a);else $('info').close()}
  preview();perms();save();
@@ -416,7 +416,7 @@ function card(a,inDlg){
  const full=a.max&&n>=a.max&&!me,rt=a.rtitulo||RN[a.rango]||'',rp=repTxt(a);
  const pst=a.puestos.length?`<div class="pst">${a.puestos.map(q=>{const u=used(a,q.n),who=a.gente.filter((p,i)=>a.gp[i]===q.n);return `<div class="${u>=q.c?'lleno':''}"><b>${esc(q.n)} ${u}/${q.c}</b><span>${who.length?esc(who.join(', ')):'libre'}</span></div>`}).join('')}</div>`:'';
  return `<article class="card${S.sel===a.id&&!inDlg?' sel':''}${isEnd(a)?' fin':''}" style="--c:${ty.c}" data-id="${esc(a.id)}">
- <div class="row"><span class="cab">${T[a.tipo]?`<img src="img/${esc(a.tipo)}.svg" alt="">`:''}<span class="tag">${ty.n}</span></span><span class="st ${cl}">${esc(st)}</span></div>
+ <div class="row"><span class="cab">${T[a.tipo]?`<img src="img/${esc(a.tipo)}.webp" alt="">`:''}<span class="tag">${ty.n}</span></span><span class="st ${cl}">${esc(st)}</span></div>
  ${inDlg?'':`<h3>${esc(a.titulo)}</h3>`}
  <div class="meta"><span><b>${esc(when(a))}</b></span><span>${esc(a.region)}</span>${a.voz?`<span>Voz: ${esc(a.voz)}</span>`:''}<span>Por ${esc(a.por)}${rt?' · '+esc(rt):''}</span></div>
  ${dirTxt(a).length?`<div class="meta">${dirTxt(a).map(([k,v])=>`<span>${k}: <b>${esc(v)}</b></span>`).join('')}</div>`:''}

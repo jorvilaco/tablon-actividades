@@ -102,7 +102,7 @@ Con `DEV_LOGIN=1` en `worker/.dev.vars`, `http://localhost:8787/dev-login?id=1&n
 ## Imágenes
 
 - `img/logo*`, `favicon.png`, `icono.png`, `bot.png` y `portada.jpg` salen del logo del regimiento. `bot.png` es para el icono de la aplicación en Discord y `portada.jpg` es la imagen que sale al compartir el enlace.
-- Las insignias y escenas (`img/*.svg`) se dibujan con `python3 -I herramientas/insignias.py`.
+- Las insignias y escenas se dibujan con `python3 -I herramientas/insignias.py` (los dibujos quedan en `herramientas/svg`) y se pasan a `img/*.webp` con `python3 -I herramientas/exportar.py`. La web usa solo las imágenes ya pintadas: con Foxhole abierto, el navegador se queda sin memoria gráfica para pintar dibujos SVG complejos.
 
 ## Ajustes desde la web
 
