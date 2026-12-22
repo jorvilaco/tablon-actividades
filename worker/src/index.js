@@ -155,6 +155,7 @@ function messageFor(env, a, { ping = false } = {}) {
       url: env.FRONTEND_URL,
       description: a.nota || undefined,
       color,
+      thumbnail: { url: env.FRONTEND_URL + 'img/logo-discord.png' },
       fields: [
         { name: 'Cuándo', value: `<t:${sec}:F> (<t:${sec}:R>)`, inline: true },
         { name: 'Dónde', value: a.region || '—', inline: true },
@@ -284,6 +285,16 @@ async function permsTable(env) {
   return p;
 }
 
+const ESTADOS = ['nueva', 'estudio', 'marcha', 'hecha', 'descartada'];
+async function sugerencias(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT s.id, s.t, s.titulo, s.texto, s.estado, s.respuesta, s.user_id AS porId, u.name AS por,
+       (SELECT COUNT(*) FROM votos v WHERE v.sugerencia_id=s.id) AS votos,
+       EXISTS(SELECT 1 FROM votos v WHERE v.sugerencia_id=s.id AND v.user_id=?1) AS mio
+     FROM sugerencias s JOIN users u ON u.id=s.user_id ORDER BY s.t DESC LIMIT 200`
+  ).bind(user.id).all();
+  return { sugerencias: results };
+}
 // Recolección: totales de los últimos 30 días y lo último apuntado
 async function recoleccion(env) {
   const desde = Date.now() - 30 * DAY;
@@ -355,7 +366,7 @@ async function auth(req, env) {
       await env.DB.prepare('DELETE FROM sessions WHERE user_id=?1').bind(u.id).run();
       fail(403, 'Ya no estás en el servidor del regimiento.');
     }
-    if (r.ok) return { ...(await saveMember(env, await r.json())), token };
+    if (r.ok) return { ...(await saveMember(env, await r.json())), admin: u.admin, token };
   }
   return { ...u, token };
 }
@@ -423,7 +434,7 @@ async function route(req, env, ctx) {
 
   if (p === '/api/me' && m === 'GET') {
     return json(env, {
-      user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank, title: user.title || '' },
+      user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank, title: user.title || '', admin: !!user.admin },
       perms: await permsTable(env),
       nombres: rankNames(env),
       menciones: Object.keys(mentions(env)),
@@ -539,6 +550,38 @@ async function route(req, env, ctx) {
     if (r.user_id !== user.id && !['oficial', 'mando'].includes(user.rank)) fail(403, 'Solo quien lo apuntó o un oficial puede borrarlo.');
     await env.DB.prepare('DELETE FROM recoleccion WHERE id=?1').bind(mm[1]).run();
     return json(env, await recoleccion(env));
+  }
+  if (p === '/api/sugerencias' && m === 'GET') return json(env, await sugerencias(env, user));
+  if (p === '/api/sugerencias' && m === 'POST') {
+    const titulo = str(body.titulo, 80);
+    if (!titulo) fail(400, 'Falta el título.');
+    const hoy = await env.DB.prepare('SELECT COUNT(*) AS n FROM sugerencias WHERE user_id=?1 AND t>?2').bind(user.id, Date.now() - DAY).first();
+    if (hoy.n >= 10) fail(429, 'Como mucho diez sugerencias al día.');
+    const id = rand(6);
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO sugerencias (id,user_id,t,titulo,texto) VALUES (?1,?2,?3,?4,?5)').bind(id, user.id, Date.now(), titulo, str(body.texto, 600)),
+      env.DB.prepare('INSERT INTO votos (sugerencia_id,user_id) VALUES (?1,?2)').bind(id, user.id),
+    ]);
+    return json(env, await sugerencias(env, user), 201);
+  }
+  if ((mm = p.match(/^\/api\/sugerencias\/([a-f0-9]+)(\/voto)?$/)) && ['POST', 'PUT', 'DELETE'].includes(m)) {
+    const g = await env.DB.prepare('SELECT * FROM sugerencias WHERE id=?1').bind(mm[1]).first();
+    if (!g) fail(404, 'Esa sugerencia ya no existe.');
+    if (mm[2] && m === 'POST') {
+      const q = await env.DB.prepare('DELETE FROM votos WHERE sugerencia_id=?1 AND user_id=?2 RETURNING user_id').bind(g.id, user.id).first();
+      if (!q) await env.DB.prepare('INSERT OR IGNORE INTO votos (sugerencia_id,user_id) VALUES (?1,?2)').bind(g.id, user.id).run();
+    } else if (!mm[2] && m === 'PUT') {
+      if (!user.admin) fail(403, 'Solo quien lleva la web cambia el estado.');
+      if (!ESTADOS.includes(body.estado)) fail(400, 'Estado no válido.');
+      await env.DB.prepare('UPDATE sugerencias SET estado=?2, respuesta=?3 WHERE id=?1').bind(g.id, body.estado, str(body.respuesta, 300)).run();
+    } else if (!mm[2] && m === 'DELETE') {
+      if (g.user_id !== user.id && !user.admin && user.rank !== 'mando') fail(403, 'Solo quien la escribió o el mando puede borrarla.');
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM sugerencias WHERE id=?1').bind(g.id),
+        env.DB.prepare('DELETE FROM votos WHERE sugerencia_id=?1').bind(g.id),
+      ]);
+    } else return json(env, { error: 'No encontrado' }, 404);
+    return json(env, await sugerencias(env, user));
   }
   if (p === '/api/estadisticas' && m === 'GET') {
     const dias = [7, 30].includes(Number(url.searchParams.get('dias'))) ? Number(url.searchParams.get('dias')) : 0;

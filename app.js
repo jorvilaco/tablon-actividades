@@ -131,13 +131,16 @@ const repTxt=a=>a.cada==='dia'?'Se repite cada día':a.cada==='semana'?'Se repit
 const F={ahora:['Ahora',a=>!isEnd(a)&&a.t<=Date.now()+H],hoy:['Hoy',a=>!isEnd(a)&&same(new Date(a.t),new Date())],semana:['Esta semana',a=>!isEnd(a)&&a.t<Date.now()+7*D],mias:['Mis apuntes',a=>mine(a)],todas:['Todas',a=>true]};
 
 // ---------- recolección y estadísticas ----------
-let REC=null,EST=null,DIAS=30;
+let REC=null,EST=null,SUG=null,DIAS=30,SF='';
+const BAN={rec:['recoleccion','Recolección','Apunta lo que recoges y dónde lo dejas, para que logística sepa qué hay.'],est:['estadisticas','Estadísticas','Quién mueve el regimiento: actividades, participación y recolección.'],sug:['sugerencias','Sugerencias','Propón mejoras para la web, vota las de otros y mira cómo van.']};
+const ESTADO={nueva:'Nueva',estudio:'En estudio',marcha:'En marcha',hecha:'Hecha',descartada:'Descartada'};
 const DEST={refineria:'Refinería',facility:'Facility'};
 const num=n=>Number(n).toLocaleString('es-ES');
 async function loadExtra(){
  try{
   if(S.vista==='rec')REC=LIVE?await api('/api/recoleccion'):recLocal();
   else if(S.vista==='est'){const d=DIAS,r=LIVE?await api('/api/estadisticas?dias='+d):estLocal();if(d===DIAS)EST=r}
+  else if(S.vista==='sug'&&LIVE)SUG=(await api('/api/sugerencias')).sugerencias;
   else return;
   extra();
  }catch(err){toast(err.message)}
@@ -158,6 +161,7 @@ function recForm(){
  if($('r-reg').options.length!==l.length+1){const v=$('r-reg').value;$('r-reg').innerHTML='<option value="">Sin indicar</option>'+l.map(r=>`<option>${esc(r)}</option>`).join('');$('r-reg').value=l.includes(v)?v:''}
 }
 function extra(){
+ if(S.vista==='sug'){sugList();return}
  if(S.vista==='rec'){
   recForm();
   if(!REC){$('rlista').innerHTML='<div class="empty">Cargando…</div>';return}
@@ -182,6 +186,35 @@ $('rfrm').addEventListener('submit',async e=>{
  }catch(err){toast(err.message)}
  $('r-ok').disabled=false;
 });
+$('sfrm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const titulo=$('s-tit').value.trim();if(!titulo)return;
+ $('s-ok').disabled=true;
+ try{SUG=(await api('/api/sugerencias','POST',{titulo,texto:$('s-txt').value.trim()})).sugerencias;$('sfrm').reset();SF='';extra();toast('Sugerencia enviada. ¡Gracias!')}catch(err){toast(err.message)}
+ $('s-ok').disabled=false;
+});
+function sugList(){
+ if(!SUG){$('slista').innerHTML='<div class="empty">Cargando…</div>';return}
+ const l=SUG.filter(g=>!SF||g.estado===SF).sort((a,b)=>(a.estado==='descartada')-(b.estado==='descartada')||(a.estado==='hecha')-(b.estado==='hecha')||b.votos-a.votos||b.t-a.t);
+ const n=k=>SUG.filter(g=>g.estado===k).length;
+ $('slista').innerHTML=`<div class="tabs">${[['','Todas',SUG.length],...Object.entries(ESTADO).map(([k,v])=>[k,v,n(k)])].map(([k,v,c])=>`<button type="button" data-sf="${k}" aria-pressed="${SF===k}">${v}<small>${c}</small></button>`).join('')}</div>`+(l.length?l.map(g=>`<article class="sg"><button type="button" class="voto" data-sv="${esc(g.id)}" aria-pressed="${!!g.mio}" aria-label="${g.mio?'Quitar mi voto':'Votar'}"><b>${g.votos}</b>${g.mio?'Votada':'Votar'}</button><div><span class="est-t ${esc(g.estado)}">${ESTADO[g.estado]||''}</span><h3>${esc(g.titulo)}</h3>${g.texto?`<p>${esc(g.texto)}</p>`:''}<div class="meta"><span>${esc(g.por)}</span><span>${new Date(g.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}</span></div>${g.respuesta?`<p class="resp"><b>Respuesta:</b> ${esc(g.respuesta)}</p>`:''}${U&&(U.admin||U.rank==='mando'||g.porId===U.id)?`<div class="acts" style="margin-top:8px">${U.admin?`<button type="button" class="mini" data-se="${esc(g.id)}">Cambiar estado</button>`:''}<button type="button" class="mini" data-sx="${esc(g.id)}">Borrar</button></div>`:''}</div></article>`).join(''):`<div class="empty"><img src="img/casco.svg" alt="">${SF?'No hay ninguna así.':'Todavía no hay sugerencias. La primera puede ser la tuya.'}</div>`);
+}
+function sugEstado(g){
+ dlg(`<h2>Estado de la sugerencia</h2><p><b>${esc(g.titulo)}</b></p><label class="f">Estado<select id="se-e">${Object.entries(ESTADO).map(([k,v])=>`<option value="${k}" ${g.estado===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Respuesta (opcional)<textarea id="se-r" rows="3" maxlength="300">${esc(g.respuesta)}</textarea></label><div class="fa"><button class="btn" type="button" data-close="1">Cancelar</button><button class="btn pri" type="button" data-sg="${esc(g.id)}">Guardar</button></div>`);
+}
+async function sugDo(b){
+ const d=b.dataset,g=(SUG||[]).find(x=>x.id===(d.sv||d.se||d.sx||d.sg));
+ if(d.sf!==undefined){SF=d.sf;extra();return}
+ if(!g)return;
+ if(d.se){sugEstado(g);return}
+ if(d.sx&&!d.ok){d.ok=1;b.textContent='¿Seguro?';return}
+ const path='/api/sugerencias/'+encodeURIComponent(g.id);b.disabled=true;
+ try{
+  const r=d.sv?await api(path+'/voto','POST',{}):d.sx?await api(path,'DELETE'):await api(path,'PUT',{estado:$('se-e').value,respuesta:$('se-r').value.trim()});
+  SUG=r.sugerencias;if(d.sg){$('info').close();toast('Estado guardado.')}if(d.sx)toast('Borrada.');
+ }catch(err){toast(err.message);b.disabled=false}
+ extra();
+}
 async function delRec(b){
  if(!b.dataset.ok){b.dataset.ok=1;b.textContent='¿Seguro?';return}
  b.disabled=true;
@@ -206,9 +239,9 @@ function account(){
 function render(){
  account();
  if(LIVE&&!U){
-  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=$('cal').hidden=$('rec').hidden=$('est').hidden=true;document.querySelector('aside').hidden=false;document.querySelector('main').classList.remove('calv');$('lista').hidden=false;
+  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=$('cal').hidden=$('rec').hidden=$('est').hidden=$('sug').hidden=$('ban').hidden=true;document.querySelector('aside').hidden=false;document.querySelector('main').classList.remove('calv');$('lista').hidden=false;
   $('nueva').disabled=$('manos').disabled=true;
-  $('lista').innerHTML=`<div class="gate"><h3>Entra con tu cuenta de Discord</h3><p>El tablón es solo para el regimiento. Al entrar se lee tu rango en el servidor de Discord y es el mismo que tendrás aquí.</p><button class="btn btn-discord" type="button" id="login2">Entrar con Discord</button></div>`;
+  $('lista').innerHTML=`<div class="gate"><img src="img/logo.webp" alt=""><h3>Entra con tu cuenta de Discord</h3><p>El tablón es solo para el regimiento. Al entrar se lee tu rango en el servidor de Discord y es el mismo que tendrás aquí.</p><button class="btn btn-discord" type="button" id="login2">Entrar con Discord</button></div>`;
   $('preview').innerHTML='<div class="empty">Aquí verás cómo queda el aviso del bot.</div>';
   perms();save();return;
  }
@@ -225,8 +258,10 @@ function render(){
  $('views').hidden=false;
  $('views').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S.vista===b.dataset.vista));
  const cal=S.vista==='cal';
- const ex=S.vista==='rec'||S.vista==='est';
- $('tabs').hidden=$('lista').hidden=cal||ex;$('chips').hidden=ex;$('cal').hidden=!cal;$('rec').hidden=S.vista!=='rec';$('est').hidden=S.vista!=='est';
+ if(S.vista==='sug'&&!LIVE)S.vista='tablon';
+ const ex=S.vista in BAN;$('views').querySelector('[data-vista=sug]').hidden=!LIVE;
+ $('ban').hidden=!ex;if(ex&&$('ban').dataset.v!==S.vista){const[k,h,p]=BAN[S.vista];$('ban').dataset.v=S.vista;$('ban').style.backgroundImage=`linear-gradient(90deg,#2f4d63 34%,transparent 58%),url(img/escena-${k}.svg)`;$('ban').innerHTML=`<img src="img/${k}.svg" alt=""><div><h2>${h}</h2><p>${p}</p></div>`}
+ $('tabs').hidden=$('lista').hidden=cal||ex;$('chips').hidden=ex;$('cal').hidden=!cal;$('rec').hidden=S.vista!=='rec';$('est').hidden=S.vista!=='est';$('sug').hidden=S.vista!=='sug';
  document.querySelector('aside').hidden=ex;document.querySelector('main').classList.toggle('calv',cal||ex);
  $('tabs').innerHTML=Object.entries(F).map(([k,[n,f]])=>`<button type="button" data-f="${k}" aria-pressed="${S.filtro===k}">${n}<small>${acts.filter(f).length}</small></button>`).join('');
  $('chips').innerHTML=`<button type="button" data-t="" aria-pressed="${!S.tipo}">Todos los tipos</button>`+Object.entries(T).map(([k,v])=>`<button type="button" data-t="${k}" style="--c:${v.c}" aria-pressed="${S.tipo===k}"><span class="dot"></span>${v.n}</button>`).join('');
@@ -234,7 +269,7 @@ function render(){
  else if(cal)calendar(acts.filter(a=>!S.tipo||a.tipo===S.tipo));
  else{
   const list=acts.filter(F[S.filtro][1]).filter(a=>!S.tipo||a.tipo===S.tipo);
-  $('lista').innerHTML=list.length?list.map(a=>card(a)).join(''):`<div class="empty">Nada por aquí. ${nt.length?'Crea una actividad y el bot avisará al regimiento.':'Tu rango aún no puede crear actividades.'}</div>`;
+  $('lista').innerHTML=list.length?list.map(a=>card(a)).join(''):`<div class="empty"><img src="img/casco.svg" alt="">Nada por aquí. ${nt.length?'Crea una actividad y el bot avisará al regimiento.':'Tu rango aún no puede crear actividades.'}</div>`;
  }
  if(DET&&$('info').open){const a=S.acts.find(x=>x.id===DET);if(a)detail(a);else $('info').close()}
  preview();perms();save();
@@ -244,7 +279,7 @@ function card(a,inDlg){
  const full=a.max&&n>=a.max&&!me,rt=a.rtitulo||RN[a.rango]||'',rp=repTxt(a);
  const pst=a.puestos.length?`<div class="pst">${a.puestos.map(q=>{const u=used(a,q.n),who=a.gente.filter((p,i)=>a.gp[i]===q.n);return `<div class="${u>=q.c?'lleno':''}"><b>${esc(q.n)} ${u}/${q.c}</b><span>${who.length?esc(who.join(', ')):'libre'}</span></div>`}).join('')}</div>`:'';
  return `<article class="card${S.sel===a.id&&!inDlg?' sel':''}${isEnd(a)?' fin':''}" style="--c:${ty.c}" data-id="${esc(a.id)}">
- <div class="row"><span class="tag">${ty.n}</span><span class="st ${cl}">${esc(st)}</span></div>
+ <div class="row"><span class="cab">${T[a.tipo]?`<img src="img/${esc(a.tipo)}.svg" alt="">`:''}<span class="tag">${ty.n}</span></span><span class="st ${cl}">${esc(st)}</span></div>
  ${inDlg?'':`<h3>${esc(a.titulo)}</h3>`}
  <div class="meta"><span><b>${esc(when(a))}</b></span><span>${esc(a.region)}</span>${a.voz?`<span>Voz: ${esc(a.voz)}</span>`:''}<span>Por ${esc(a.por)}${rt?' · '+esc(rt):''}</span></div>
  ${dirTxt(a).length?`<div class="meta">${dirTxt(a).map(([k,v])=>`<span>${k}: <b>${esc(v)}</b></span>`).join('')}</div>`:''}
@@ -301,7 +336,7 @@ function preview(){
  const head=f>0?`se busca gente para <b>${esc(a.titulo)}</b>: faltan ${f} para el mínimo.`:`<b>${esc(a.titulo)}</b> ya tiene el mínimo. ¡A por ello!`;
  const men=a.avisar&&a.avisar!=='Sin mención'?`<span class="men">${esc(a.avisar)}</span> `:'';
  $('preview').innerHTML=`<div class="dc" style="--c:${ty.c}">
- <div class="av"><svg viewBox="0 0 76 88" width="26" height="30" aria-hidden="true"><path d="M38 2 72 12V44C72 64 58 78 38 86 18 78 4 64 4 44V12Z" fill="#dfe6f0"/><path d="M38 8 66 16V44C66 61 54 73 38 80 22 73 10 61 10 44V16Z" fill="#24457a"/><path d="M10 40 38 24 66 40V50L38 34 10 50Z" fill="#dfe6f0"/><path d="M12 55 38 41 64 55 61 62 38 50 15 62Z" fill="#c23a2b"/></svg></div>
+ <div class="av"><img src="img/logo-s.webp" width="36" alt=""></div>
  <div><div><b style="color:#fff">Tablón</b> <em style="font-style:normal;font-size:11px;background:#5865f2;color:#fff;border-radius:4px;padding:1px 5px">BOT</em> <small style="color:#949ba4">hoy a las ${hm(Date.now())}</small></div><div>${men}${head}</div></div>
  <div class="emb"><b class="t">${esc(a.titulo)}</b>${a.nota?`<div>${esc(a.nota)}</div>`:''}
   <div class="f"><div><b>Cuándo</b>${esc(when(a))}</div><div><b>Dónde</b>${esc(a.region)}</div><div><b>Gente</b>${n} de ${a.min} mín.${a.max?' · máx. '+a.max:''}</div><div><b>Voz</b>${esc(a.voz||'—')}</div><div><b>Tipo</b>${ty.n}</div>${dirTxt(a).map(([k,v])=>`<div><b>${k}</b>${esc(v)}</div>`).join('')}<div><b>Apuntados</b>${esc(a.gente.join(', ')||'nadie aún')}</div>${ptTxt(a,'e')?`<div><b>Punto de encuentro</b>Cerca de ${esc(ptTxt(a,'e'))}</div>`:''}${ptTxt(a,'d')?`<div><b>Destino</b>Cerca de ${esc(ptTxt(a,'d'))}</div>`:''}${a.aportes.some(q=>q.k==='veh')?`<div style="grid-column:1/-1"><b>Vehículos</b>${esc(a.aportes.filter(q=>q.k==='veh').map(q=>`${q.n} ${lleva(a,'veh|'+q.n).length}/${q.c}`).join(' · '))}</div>`:''}${a.aportes.some(q=>q.k==='mat')?`<div style="grid-column:1/-1"><b>Material</b>${esc(a.aportes.filter(q=>q.k==='mat').map(q=>{const w=lleva(a,'mat|'+q.n)[0];return `${q.n} ×${q.c}: ${w?'lo lleva '+w.name:'falta'}`}).join(' · '))}</div>`:''}${a.puestos.length?`<div style="grid-column:1/-1"><b>Puestos</b>${esc(a.puestos.map(q=>`${q.n}: ${used(a,q.n)}/${q.c}`).join(' · '))}</div>`:''}</div>
@@ -541,6 +576,7 @@ document.addEventListener('click',async e=>{
  if(d.vista){S.vista=d.vista;render();loadExtra()}
  else if(d.dias!==undefined){DIAS=+d.dias;EST=null;render();loadExtra()}
  else if(d.rx)delRec(b)
+ else if(d.sf!==undefined||d.sv||d.se||d.sx||d.sg)await sugDo(b);
  else if(d.w!==undefined){S.semana=d.w==='0'?0:S.semana+(+d.w);render()}
  else if(d.f){S.filtro=d.f;render()}
  else if('t' in d){S.tipo=d.t;render()}

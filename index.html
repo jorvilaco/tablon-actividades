@@ -5,12 +5,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tablón de actividades</title>
-<meta name="claude:search" content="Prototipo de tablón de actividades para un regimiento de Foxhole: cualquiera con permiso crea pequeñas operaciones (trenes de suministros, farmeo, defensas, instrucción) con un mínimo de personas, y los demás se apuntan. Muestra la vista previa del aviso que publicaría un bot de Discord y una tabla de permisos por rango. Estilo militar oliva y naranja, parecido a un tablón de misiones o un organizador de eventos de clan.">
+<meta name="description" content="Actividades en grupo, recolección y estadísticas del Primer Batallón Hispanohablante (1erBH) de Foxhole.">
+<meta property="og:title" content="Tablón de actividades del 1erBH"><meta property="og:description" content="Actividades en grupo, recolección y estadísticas del Primer Batallón Hispanohablante de Foxhole."><meta property="og:image" content="https://1erbh.com/img/portada.jpg"><meta property="og:url" content="https://1erbh.com/"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="img/favicon.png"><link rel="apple-touch-icon" href="img/icono.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Semi+Condensed:wght@500;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e6e4de,#0e131c);--card:light-dark(#ffffff,#18202e);--ink:light-dark(#141b28,#e9edf4);--mute:light-dark(#545d6d,#9fabbf);--line:light-dark(#cbc9c2,#2f3b50);--olive:light-dark(#1d3459,#14233e);--acc:light-dark(#c23a2b,#d9503f);--ok:light-dark(#2f7a3a,#7fc48a);--hd:"Saira Semi Condensed",Arial Narrow,sans-serif}
+:root{color-scheme:light dark;--bg:light-dark(#e6e4de,#0e131c);--card:light-dark(#ffffff,#18202e);--ink:light-dark(#141b28,#e9edf4);--mute:light-dark(#545d6d,#9fabbf);--line:light-dark(#cbc9c2,#2f3b50);--olive:light-dark(#1d3459,#14233e);--acc:light-dark(#c23a2b,#d9503f);--ok:light-dark(#2f7a3a,#7fc48a);--oro:#f0b04d;--hd:"Saira Semi Condensed",Arial Narrow,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -23,7 +25,7 @@ button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 
-.top{background:var(--olive);color:#eef2f8}
+.top{background:var(--olive);color:#eef2f8;border-bottom:5px solid var(--oro)}
 .top{position:relative;overflow:hidden;min-height:clamp(330px,44vh,440px);display:grid;align-items:stretch}
 .top .scene{position:absolute;inset:0;width:100%;height:100%}
 .top::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(12,22,40,.82),rgba(12,22,40,.35) 48%,rgba(12,22,40,0) 72%),linear-gradient(0deg,rgba(12,22,40,.72),rgba(12,22,40,0) 38%)}
@@ -32,7 +34,7 @@ button{cursor:pointer}
 .how{position:relative;padding-bottom:0!important}
 .convoy{display:block;width:100%;height:auto;margin-top:28px}
 .brand{display:flex;gap:16px;align-items:center}
-.brand svg{flex:none;width:76px;height:88px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
+.brand img{flex:none;width:clamp(104px,13vw,168px);height:auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
 h1{font-family:"Saira Stencil One",Impact,sans-serif;font-weight:400;font-size:clamp(32px,5vw,50px);letter-spacing:.5px}
 .brand p{max-width:44ch;margin:4px 0 0;color:#c3cee0}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
@@ -206,7 +208,21 @@ button.map{padding:0;border:0;display:block;cursor:zoom-in}
 @container (max-width:780px){.week{grid-template-columns:minmax(0,1fr)}.day{min-height:0}}
 [hidden]{display:none!important}
 .views{flex-wrap:wrap}
-#rec,#rlista,#est{display:grid;gap:18px}
+.vban{display:flex;align-items:center;gap:16px;min-height:150px;padding:16px 20px;margin-bottom:18px;border-radius:12px;overflow:hidden;color:#eef2f8;background:#2f4d63;background-position:right bottom;background-size:100% 100%,auto 100%;background-repeat:no-repeat}
+.vban img{flex:none;width:112px;height:auto}
+.vban h2{font-size:clamp(28px,4vw,38px);color:#fff}.vban p{margin:4px 0 0;max-width:34ch;color:#d5dfe8}
+@media(max-width:820px){.vban{background-image:none!important}}
+.cab{display:flex;align-items:center;gap:8px}.cab img{width:58px;height:auto;margin:-4px 0 -4px -4px}
+.gate img{width:min(260px,70%);height:auto;justify-self:center}
+.empty img{display:block;width:92px;height:auto;margin:0 auto 10px}
+.sg{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:start}
+.sg h3{font-size:21px}.sg p{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+.voto{display:grid;justify-items:center;min-width:64px;min-height:64px;padding:8px;border-radius:10px;border:1px solid var(--line);background:transparent;font-family:var(--hd);font-size:14px}
+.voto b{font-size:24px;line-height:1}.voto[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.est-t{display:inline-block;font:700 13px/1 var(--hd);padding:5px 9px;border-radius:99px;background:var(--line);color:var(--ink)}
+.est-t.estudio{background:var(--oro);color:#13202f}.est-t.marcha{background:#2f5f93;color:#fff}.est-t.hecha{background:#2f7a3a;color:#fff}.est-t.descartada{opacity:.65}
+.sg .resp{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+#rec,#rlista,#est,#sug,#slista{display:grid;gap:18px}
 .caja{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
 .caja h2,.caja h3{font-size:24px}
 .tcaja{overflow-x:auto}
@@ -241,7 +257,7 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
 </svg>
  <div class="wrap">
   <div class="brand">
-   <svg viewBox="0 0 76 88" aria-hidden="true"><path d="M38 2 72 12V44C72 64 58 78 38 86 18 78 4 64 4 44V12Z" fill="#dfe6f0"/><path d="M38 8 66 16V44C66 61 54 73 38 80 22 73 10 61 10 44V16Z" fill="#24457a"/><path d="M38 8 66 16V44C66 61 54 73 38 80Z" fill="#1b3560"/><path d="M10 50 38 34 66 50V58L38 42 10 58Z" fill="#dfe6f0"/><path d="M12 61 38 47 64 61 61 66 38 54 15 66Z" fill="#c23a2b"/><text x="38" y="31" text-anchor="middle" font-family="Saira Stencil One,Impact,sans-serif" font-size="17" fill="#fff">1erBH</text></svg>
+   <img src="img/logo.webp" width="150" height="160" alt="Escudo del Primer Batallón Hispanohablante">
    <div>
     <h1>Tablón de actividades</h1>
     <p>Primer Batallón Hispanohablante · trabajos en grupo, pequeñas operaciones e instrucción</p>
@@ -263,8 +279,9 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
 <main class="band">
  <div class="wrap">
   <section aria-label="Actividades">
-   <div class="views" id="views"><button type="button" data-vista="tablon">Tablón</button><button type="button" data-vista="cal">Calendario</button><button type="button" data-vista="rec">Recolección</button><button type="button" data-vista="est">Estadísticas</button></div>
+   <div class="views" id="views"><button type="button" data-vista="tablon">Tablón</button><button type="button" data-vista="cal">Calendario</button><button type="button" data-vista="rec">Recolección</button><button type="button" data-vista="est">Estadísticas</button><button type="button" data-vista="sug">Sugerencias</button></div>
    <button type="button" class="btn vlista" data-lista="veh">Vehículos y objetos</button>
+   <div id="ban" class="vban" hidden></div>
    <div class="tabs" id="tabs"></div>
    <div class="chips" id="chips"></div>
    <div id="lista"></div>
@@ -284,6 +301,15 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
     <div id="rlista"></div>
    </div>
    <div id="est" hidden></div>
+   <div id="sug" hidden>
+    <form id="sfrm" class="caja">
+     <h2>Proponer algo</h2>
+     <label class="f">Título<input id="s-tit" maxlength="80" required placeholder="Ej. Avisar cuando se quede sin gasolina la facility"></label>
+     <label class="f">Detalle (opcional)<textarea id="s-txt" rows="3" maxlength="600" placeholder="Para qué serviría y cómo te lo imaginas"></textarea></label>
+     <div class="fa"><button class="btn pri" type="submit" id="s-ok">Enviar</button></div>
+    </form>
+    <div id="slista"></div>
+   </div>
   </section>
   <aside>
    <section>
@@ -302,9 +328,9 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
 
 <section class="band how">
  <div class="wrap">
-  <h2>Cómo funcionaría con Discord</h2>
+  <h2>Cómo funciona con Discord</h2>
   <div class="steps">
-   <div><h3>Alguien la crea</h3><p>Desde la web o con un comando en Discord. Cada rango solo ve los tipos que el mando le permite.</p></div>
+   <div><h3>Alguien la crea</h3><p>Desde la web. Cada rango solo puede crear los tipos que el mando le permite.</p></div>
    <div><h3>El bot la anuncia</h3><p>Publica la tarjeta en el canal de actividades y menciona al rol que haga falta, por ejemplo Logística o Reclutas.</p></div>
    <div><h3>La gente se apunta</h3><p>Con un botón en el propio mensaje o en la web. La lista y el contador se actualizan en los dos sitios.</p></div>
    <div><h3>Avisos automáticos</h3><p>Cuando se llega al mínimo, 30 min antes de empezar, y cada cierto tiempo si aún falta gente.</p></div>

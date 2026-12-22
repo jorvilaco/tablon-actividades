@@ -38,8 +38,8 @@ Los roles **no hace falta copiarlos por ID**: en `RANGOS` y `MENCIONES` se puede
 |---|---|
 | Recluta | Recluta |
 | Tropa | Soldado Raso, Soldado Primero, Cabo |
-| Oficiales | Sargento, Teniente, Oficial |
-| Mando | Directores y subdirectores de Operaciones y de Logística |
+| Oficiales | Sargento, Teniente y todos los «Oficial …» |
+| Mando | General, Mariscal, Comandante, Ingeniero Jefe y todos los «Director de …» y «Subdirector de …» |
 
 En la web se ve el rango real de cada persona (Cabo, Teniente…); el nivel solo decide qué puede crear.
 
@@ -98,3 +98,13 @@ npx wrangler dev --port 8787
 ```
 
 Con `DEV_LOGIN=1` en `worker/.dev.vars`, `http://localhost:8787/dev-login?id=1&name=Prueba&rank=mando` entra sin Discord. Esto solo existe en local.
+
+## Imágenes
+
+- `img/logo*`, `favicon.png`, `icono.png`, `bot.png` y `portada.jpg` salen del logo del regimiento. `bot.png` es para el icono de la aplicación en Discord y `portada.jpg` es la imagen que sale al compartir el enlace.
+- Las insignias y escenas (`img/*.svg`) se dibujan con `python3 -I herramientas/insignias.py`.
+
+## Quién lleva la web
+
+Quien tiene `admin = 1` en la tabla `users` puede cambiar el estado de las sugerencias. Se pone a mano, con el ID de Discord de la persona:
+`npx wrangler d1 execute tablon --remote --command "UPDATE users SET admin=1 WHERE id='ID'"`

@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
   avatar TEXT NOT NULL DEFAULT '',
   rank TEXT NOT NULL,           -- recluta | soldado | oficial | mando
   title TEXT NOT NULL DEFAULT '', -- nombre del rango en Discord (Cabo, Teniente…)
-  checked INTEGER NOT NULL DEFAULT 0
+  checked INTEGER NOT NULL DEFAULT 0,
+  admin INTEGER NOT NULL DEFAULT 0  -- 1 = lleva la web: cambia el estado de las sugerencias
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -91,3 +92,19 @@ CREATE TABLE IF NOT EXISTS recoleccion (
   nota TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS recoleccion_t ON recoleccion (t);
+
+-- Sugerencias para la web, votos y estado de cada una
+CREATE TABLE IF NOT EXISTS sugerencias (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  t INTEGER NOT NULL,
+  titulo TEXT NOT NULL,
+  texto TEXT NOT NULL DEFAULT '',
+  estado TEXT NOT NULL DEFAULT 'nueva',   -- nueva | estudio | marcha | hecha | descartada
+  respuesta TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS votos (
+  sugerencia_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  PRIMARY KEY (sugerencia_id, user_id)
+);
