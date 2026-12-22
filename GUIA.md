@@ -2,8 +2,8 @@
 
 Cómo está montado:
 
-- **Web**: GitHub Pages → https://jorvilaco.github.io/tablon-actividades/
-- **Servidor + base de datos + bot**: Cloudflare Worker `tablon-actividades` con la base de datos D1 `tablon` → https://tablon-actividades.vharenorgame.workers.dev
+- **Web**: https://1erbh.com/ (Cloudflare, proyecto `tablon-web`). La dirección antigua, https://jorvilaco.github.io/tablon-actividades/, lleva a la nueva.
+- **Servidor + base de datos + bot**: Cloudflare Worker `tablon-actividades` con la base de datos D1 `tablon` → https://api.1erbh.com
 
 Mientras `config.js` tenga `api: ''`, la web funciona en modo demostración (datos de ejemplo en el navegador).
 
@@ -13,7 +13,7 @@ En https://discord.com/developers/applications → **New Application** → nombr
 
 1. **General Information**: copia el **Application ID** y la **Public Key**.
 2. **OAuth2 → Redirects**: añade
-   `https://tablon-actividades.vharenorgame.workers.dev/callback`
+   `https://api.1erbh.com/callback`
 3. **Bot**: deja **Public Bot** activado hasta que el administrador del servidor lo haya invitado; con esa opción apagada solo puede invitarlo el dueño de la aplicación. Después, desactívalo.
 4. Los dos secretos se guardan en Cloudflare con tu terminal, desde la carpeta `worker/`.
    Cada comando pide pegar el valor:
@@ -56,17 +56,24 @@ Para que el bot pueda mencionar un rol, ese rol debe tener activado **«Permitir
 ## 4. Activar los botones del mensaje de Discord (Jorge)
 
 Cuando la Public Key ya esté en `wrangler.toml` y desplegada: **General Information → Interactions Endpoint URL**:
-`https://tablon-actividades.vharenorgame.workers.dev/interactions` → Guardar. Discord comprueba la dirección al guardar.
+`https://api.1erbh.com/interactions` → Guardar. Discord comprueba la dirección al guardar.
 
 ## 5. Encender la web
 
 En `config.js` pon:
 
 ```js
-window.TABLON_CONFIG = { api: 'https://tablon-actividades.vharenorgame.workers.dev' };
+window.TABLON_CONFIG = { api: 'https://api.1erbh.com' };
 ```
 
-y sube el cambio a GitHub.
+y publica la web (ver abajo).
+
+## Publicar cambios
+
+- **Web**: desde la raíz del repo, `npx wrangler deploy`. Solo se publican los archivos que copia `wrangler.toml`.
+- **Servidor**: desde `worker/`, `npx wrangler deploy`.
+
+Subir a GitHub guarda el código, pero no cambia lo que se ve en 1erbh.com.
 
 ## Cómo funciona el rango
 

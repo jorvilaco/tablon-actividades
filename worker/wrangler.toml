@@ -2,6 +2,9 @@
 name = "tablon-actividades"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
+# La dirección de workers.dev sigue funcionando además del dominio propio
+workers_dev = true
+routes = [{ pattern = "api.1erbh.com", custom_domain = true }]
 
 [[d1_databases]]
 binding = "DB"
@@ -13,8 +16,8 @@ database_id = "9f3b8fd9-823a-43a3-9c56-866eb36ef53a"
 crons = ["*/5 * * * *"]
 
 [vars]
-# Dirección de la web (GitHub Pages), con la barra final
-FRONTEND_URL = "https://jorvilaco.github.io/tablon-actividades/"
+# Dirección de la web, con la barra final
+FRONTEND_URL = "https://1erbh.com/"
 # Discord Developer Portal → tu aplicación → General Information
 DISCORD_CLIENT_ID = ""
 DISCORD_PUBLIC_KEY = ""

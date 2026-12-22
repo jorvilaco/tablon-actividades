@@ -1,0 +1,17 @@
+# La web (archivos estáticos) en 1erbh.com. El servidor está aparte, en worker/.
+# Publicar: npx wrangler deploy   (desde la raíz del repo)
+name = "tablon-web"
+compatibility_date = "2025-06-01"
+workers_dev = false
+preview_urls = false
+routes = [
+  { pattern = "1erbh.com", custom_domain = true },
+  { pattern = "www.1erbh.com", custom_domain = true },
+]
+
+# Solo se publica lo que se copia aquí
+[build]
+command = "rm -rf dist && mkdir dist && cp -r index.html app.js actividades.js objetos.js config.js mapas dist/"
+
+[assets]
+directory = "./dist"
