@@ -49,10 +49,11 @@ function seed(){
  add({id:'a6',tipo:'operacion',titulo:'Operación: defensa del puente',t:at(5,20,0),dur:180,region:'Great March',min:15,max:30,voz:'Operaciones',avisar:'@Regimiento',por:'Brea',rango:'mando',rtitulo:'Director de Operaciones',gente:fill(['Brea','Hierro'],9),r30:true,rep:true,nota:'Operación grande del regimiento. Brief en voz 15 min antes.',dir:['Brea','Hierro','Varek'],mapa:{e:{x:.5,y:.5}},aportes:[{k:'veh',n:'Tanque ligero',c:3},{k:'veh',n:'Camión',c:4},{k:'mat',n:'Gasolina',c:20}],lleva:[L2('veh|Tanque ligero','Brea'),L2('veh|Camión','Hierro')]});
  return L;
 }
+function seedRec(){const n=Date.now();return [['Nube','Salvamento (salvage)',2400,'refineria','Westgate',2],['Kessler','Componentes',900,'refineria','Westgate',5],['Hierro','Carbón',3200,'facility',"Callahan's Passage",26],['Nube','Azufre',650,'refineria','Westgate',49]].map(([por,material,cantidad,destino,region,h],i)=>({id:'r'+i,t:n-h*H,por,porId:por,material,cantidad,destino,region,nota:''}))}
 const fix=a=>({puestos:[],serie:'',cada:'',mapa:{},aportes:[],lleva:[],...a,dir:a.dir||[],mapa:a.mapa||{},aportes:a.aportes||[],lleva:a.lleva||[],gp:a.gp&&a.gp.length===a.gente.length?a.gp:a.gente.map(()=>'')});
 
 let S;
-function fresh(){return {acts:LIVE?[]:seed(),rol:'soldado',filtro:'todas',tipo:'',sel:LIVE?'':'a1',perm:JSON.parse(JSON.stringify(P0)),draft:null,vista:'tablon',semana:0,v:3}}
+function fresh(){return {rec:LIVE?[]:seedRec(),acts:LIVE?[]:seed(),rol:'soldado',filtro:'todas',tipo:'',sel:LIVE?'':'a1',perm:JSON.parse(JSON.stringify(P0)),draft:null,vista:'tablon',semana:0,v:3}}
 function load(d){
  if(LIVE){
   S=fresh();
@@ -63,7 +64,7 @@ function load(d){
  if(d&&d.acts){S=d}
  else{try{const x=JSON.parse(localStorage.getItem('tablon-v1'));if(x&&x.acts)S=x}catch(e){}}
  if(!S||S.v!==3){const old=S;S=fresh();if(old){S.rol=old.rol||S.rol;S.perm=old.perm||S.perm}}
- S.acts=S.acts.map(fix);S.vista=S.vista||'tablon';S.semana=S.semana|0;
+ S.rec=S.rec||[];S.acts=S.acts.map(fix);S.vista=S.vista||'tablon';S.semana=S.semana|0;
 }
 function save(){try{
  if(LIVE)localStorage.setItem('tablon-ui',JSON.stringify({filtro:S.filtro,tipo:S.tipo,draft:S.draft,vista:S.vista,semana:S.semana}));
@@ -91,7 +92,7 @@ async function loadList(){
  const l=await api('/api/actividades');
  S.acts=l.actividades.map(fix);
  if(!S.acts.some(a=>a.id===S.sel))S.sel=S.acts[0]?.id||'';
- render();
+ render();loadExtra();
 }
 function upsert(a){a=fix(a);const i=S.acts.findIndex(x=>x.id===a.id);if(i<0)S.acts.push(a);else S.acts[i]=a;S.sel=a.id}
 
@@ -129,6 +130,69 @@ const dirTxt=a=>[a.dir[0]&&['Comandante',a.dir[0]],subs(a).length&&[subs(a).leng
 const repTxt=a=>a.cada==='dia'?'Se repite cada día':a.cada==='semana'?'Se repite cada semana':'';
 const F={ahora:['Ahora',a=>!isEnd(a)&&a.t<=Date.now()+H],hoy:['Hoy',a=>!isEnd(a)&&same(new Date(a.t),new Date())],semana:['Esta semana',a=>!isEnd(a)&&a.t<Date.now()+7*D],mias:['Mis apuntes',a=>mine(a)],todas:['Todas',a=>true]};
 
+// ---------- recolección y estadísticas ----------
+let REC=null,EST=null,DIAS=30;
+const DEST={refineria:'Refinería',facility:'Facility'};
+const num=n=>Number(n).toLocaleString('es-ES');
+async function loadExtra(){
+ try{
+  if(S.vista==='rec')REC=LIVE?await api('/api/recoleccion'):recLocal();
+  else if(S.vista==='est'){const d=DIAS,r=LIVE?await api('/api/estadisticas?dias='+d):estLocal();if(d===DIAS)EST=r}
+  else return;
+  extra();
+ }catch(err){toast(err.message)}
+}
+function recLocal(){
+ const l=S.rec.filter(r=>r.t>Date.now()-30*D).sort((a,b)=>b.t-a.t),m={};
+ for(const r of l){const k=r.material+'|'+r.destino;(m[k]=m[k]||{material:r.material,destino:r.destino,n:0}).n+=r.cantidad}
+ return {totales:Object.values(m),ultimas:l.slice(0,50)};
+}
+function estLocal(){
+ const now=Date.now(),ok=t=>t<=now&&(!DIAS||t>now-DIAS*D),top=l=>{const m={};for(const[k,n]of l)m[k]=(m[k]||0)+n;return Object.entries(m).map(([id,n])=>({id,name:id,n})).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)).slice(0,10)};
+ const L=S.acts.filter(a=>ok(a.t));
+ return {crean:top(L.map(a=>[a.por,1])),participan:top(L.flatMap(a=>a.gente.map(p=>[p,1]))),recogen:top(S.rec.filter(r=>ok(r.t)).map(r=>[r.por,r.cantidad]))};
+}
+function recForm(){
+ if(!$('r-mat').options.length)$('r-mat').innerHTML=((window.OBJETOS||{}).mat||[]).slice(0,2).map(g=>`<optgroup label="${esc(g.g)}">${g.l.map(o=>`<option>${esc(o.n)}</option>`).join('')}</optgroup>`).join('');
+ const l=REGS.length?REGS.map(r=>r.n):REG;
+ if($('r-reg').options.length!==l.length+1){const v=$('r-reg').value;$('r-reg').innerHTML='<option value="">Sin indicar</option>'+l.map(r=>`<option>${esc(r)}</option>`).join('');$('r-reg').value=l.includes(v)?v:''}
+}
+function extra(){
+ if(S.vista==='rec'){
+  recForm();
+  if(!REC){$('rlista').innerHTML='<div class="empty">Cargando…</div>';return}
+  const m={};for(const r of REC.totales)(m[r.material]=m[r.material]||{refineria:0,facility:0})[r.destino]=r.n;
+  const tot=Object.entries(m).map(([k,v])=>[k,v.refineria,v.facility,v.refineria+v.facility]).sort((a,b)=>b[3]-a[3]);
+  const jefe=['oficial','mando'].includes(S.rol),me=meId();
+  $('rlista').innerHTML=!tot.length?'<div class="empty">Nadie ha apuntado nada en los últimos 30 días.</div>':`<div class="tcaja"><h3>Total de los últimos 30 días</h3><table><thead><tr><th>Material</th><th class="num">Refinería</th><th class="num">Facility</th><th class="num">Total</th></tr></thead><tbody>${tot.map(([k,a,b,c])=>`<tr><td>${esc(k)}</td><td class="num">${a?num(a):'—'}</td><td class="num">${b?num(b):'—'}</td><td class="num"><b>${num(c)}</b></td></tr>`).join('')}</tbody></table></div>
+  <div class="tcaja"><h3>Lo último</h3><table><thead><tr><th>Quién</th><th class="izq">Qué</th><th class="izq">Dónde</th><th></th></tr></thead><tbody>${REC.ultimas.map(r=>`<tr><td>${esc(r.por)}<small>${new Date(r.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}, ${hm(r.t)}</small></td><td class="izq"><b>${num(r.cantidad)}</b> ${esc(r.material)}</td><td class="izq">${DEST[r.destino]||''}${r.region||r.nota?`<small>${esc([r.region,r.nota].filter(Boolean).join(' · '))}</small>`:''}</td><td>${r.porId===me||jefe?`<button type="button" class="mini" data-rx="${esc(r.id)}">Borrar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+ }else if(S.vista==='est'){
+  const t=(h,l,u,v)=>`<div class="tcaja"><h3>${h}</h3>${l.length?`<table><thead><tr><th>Nombre</th><th class="num">${u}</th></tr></thead><tbody>${l.map((x,i)=>`<tr class="${x.id===meId()?'yo':''}"><td>${i+1}. ${esc(x.name)}</td><td class="num">${num(x.n)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">${v}</div>`}</div>`;
+  $('est').innerHTML=`<div class="tabs">${[[7,'Últimos 7 días'],[30,'Últimos 30 días'],[0,'Desde el principio']].map(([d,n])=>`<button type="button" data-dias="${d}" aria-pressed="${DIAS===d}">${n}</button>`).join('')}</div>`+(EST?`<div class="ests">${t('Quién crea más',EST.crean,'Actividades','Aún no ha empezado ninguna actividad.')}${t('Quién participa más',EST.participan,'Actividades','Aún no ha participado nadie.')}${t('Quién recolecta más',EST.recogen,'Unidades','Aún no hay nada apuntado.')}</div><p class="hint">Cuentan las actividades que ya han empezado y no se han cancelado. Participar es estar apuntado, también en las que crea uno mismo.</p>`:'<div class="empty">Cargando…</div>');
+ }
+}
+$('rfrm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const r={material:$('r-mat').value,cantidad:Math.floor(+$('r-cant').value),destino:$('r-dest').value,region:$('r-reg').value,nota:$('r-nota').value.trim()};
+ $('r-ok').disabled=true;
+ try{
+  if(LIVE)REC=await api('/api/recoleccion','POST',r);
+  else{S.rec.push({...r,id:'r'+Date.now(),t:Date.now(),por:'Tú',porId:'Tú'});REC=recLocal();save()}
+  $('r-cant').value='';extra();toast(`Apuntado: ${num(r.cantidad)} de ${r.material}.`);
+ }catch(err){toast(err.message)}
+ $('r-ok').disabled=false;
+});
+async function delRec(b){
+ if(!b.dataset.ok){b.dataset.ok=1;b.textContent='¿Seguro?';return}
+ b.disabled=true;
+ try{
+  if(LIVE)REC=await api('/api/recoleccion/'+encodeURIComponent(b.dataset.rx),'DELETE');
+  else{S.rec=S.rec.filter(r=>r.id!==b.dataset.rx);REC=recLocal();save()}
+  toast('Borrado.');
+ }catch(err){toast(err.message)}
+ extra();
+}
+
 // ---------- pintar ----------
 function account(){
  $('demo').hidden=LIVE;
@@ -142,7 +206,7 @@ function account(){
 function render(){
  account();
  if(LIVE&&!U){
-  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=true;$('cal').hidden=true;$('lista').hidden=false;
+  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=$('cal').hidden=$('rec').hidden=$('est').hidden=true;document.querySelector('aside').hidden=false;document.querySelector('main').classList.remove('calv');$('lista').hidden=false;
   $('nueva').disabled=$('manos').disabled=true;
   $('lista').innerHTML=`<div class="gate"><h3>Entra con tu cuenta de Discord</h3><p>El tablón es solo para el regimiento. Al entrar se lee tu rango en el servidor de Discord y es el mismo que tendrás aquí.</p><button class="btn btn-discord" type="button" id="login2">Entrar con Discord</button></div>`;
   $('preview').innerHTML='<div class="empty">Aquí verás cómo queda el aviso del bot.</div>';
@@ -161,10 +225,13 @@ function render(){
  $('views').hidden=false;
  $('views').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S.vista===b.dataset.vista));
  const cal=S.vista==='cal';
- $('tabs').hidden=cal;$('lista').hidden=cal;$('cal').hidden=!cal;document.querySelector('main').classList.toggle('calv',cal);
+ const ex=S.vista==='rec'||S.vista==='est';
+ $('tabs').hidden=$('lista').hidden=cal||ex;$('chips').hidden=ex;$('cal').hidden=!cal;$('rec').hidden=S.vista!=='rec';$('est').hidden=S.vista!=='est';
+ document.querySelector('aside').hidden=ex;document.querySelector('main').classList.toggle('calv',cal||ex);
  $('tabs').innerHTML=Object.entries(F).map(([k,[n,f]])=>`<button type="button" data-f="${k}" aria-pressed="${S.filtro===k}">${n}<small>${acts.filter(f).length}</small></button>`).join('');
  $('chips').innerHTML=`<button type="button" data-t="" aria-pressed="${!S.tipo}">Todos los tipos</button>`+Object.entries(T).map(([k,v])=>`<button type="button" data-t="${k}" style="--c:${v.c}" aria-pressed="${S.tipo===k}"><span class="dot"></span>${v.n}</button>`).join('');
- if(cal)calendar(acts.filter(a=>!S.tipo||a.tipo===S.tipo));
+ if(ex)extra();
+ else if(cal)calendar(acts.filter(a=>!S.tipo||a.tipo===S.tipo));
  else{
   const list=acts.filter(F[S.filtro][1]).filter(a=>!S.tipo||a.tipo===S.tipo);
   $('lista').innerHTML=list.length?list.map(a=>card(a)).join(''):`<div class="empty">Nada por aquí. ${nt.length?'Crea una actividad y el bot avisará al regimiento.':'Tu rango aún no puede crear actividades.'}</div>`;
@@ -463,7 +530,7 @@ $('frm').addEventListener('submit',async e=>{
 $('rol').addEventListener('change',e=>{S.rol=e.target.value;render()});
 $('nueva').addEventListener('click',()=>openForm(false));
 $('manos').addEventListener('click',()=>openForm(true));
-$('reset').addEventListener('click',()=>{S=fresh();render();toast('Datos de ejemplo restaurados.')});
+$('reset').addEventListener('click',()=>{S=fresh();render();loadExtra();toast('Datos de ejemplo restaurados.')});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button,input[data-p]');if(!b)return;
  const d=b.dataset,find=id=>S.acts.find(x=>x.id===id);
@@ -471,7 +538,9 @@ document.addEventListener('click',async e=>{
  if(b.id==='yo'){showAccount();return}
  if(b.id==='isalir'){logout();return}
  if(d.close){$('info').close();return}
- if(d.vista){S.vista=d.vista;render()}
+ if(d.vista){S.vista=d.vista;render();loadExtra()}
+ else if(d.dias!==undefined){DIAS=+d.dias;EST=null;render();loadExtra()}
+ else if(d.rx)delRec(b)
  else if(d.w!==undefined){S.semana=d.w==='0'?0:S.semana+(+d.w);render()}
  else if(d.f){S.filtro=d.f;render()}
  else if('t' in d){S.tipo=d.t;render()}
@@ -499,6 +568,7 @@ addEventListener('claude:export',e=>e.detail.setRows('#lista',S.acts.map(a=>({Ac
 async function start(d){
  load(d);
  render();
+ if(!LIVE)loadExtra();
  try{REGS=await (await fetch('mapas/regiones.json')).json();render()}catch(e){}
  const dr=S.draft;
  if(LIVE)loadLive().then(()=>{if(dr&&U)openForm(false,dr)});

@@ -204,6 +204,18 @@ button.map{padding:0;border:0;display:block;cursor:zoom-in}
 .mini{min-height:36px;padding:4px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);font:600 14px var(--hd)}
 .mini.on{background:var(--acc);border-color:var(--acc);color:#ffffff}
 @container (max-width:780px){.week{grid-template-columns:minmax(0,1fr)}.day{min-height:0}}
+[hidden]{display:none!important}
+.views{flex-wrap:wrap}
+#rec,#rlista,#est{display:grid;gap:18px}
+.caja{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.caja h2,.caja h3{font-size:24px}
+.tcaja{overflow-x:auto}
+.tcaja td.num,.tcaja th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tcaja td.izq,.tcaja th.izq{text-align:left}
+.tcaja h3{font-size:22px;margin-bottom:8px}
+.tcaja small{display:block;color:var(--mute)}
+.ests{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:start}
+.ests .yo td{font-weight:700;color:var(--acc)}
 main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:static;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
 </style>
 </head>
@@ -251,12 +263,27 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
 <main class="band">
  <div class="wrap">
   <section aria-label="Actividades">
-   <div class="views" id="views"><button type="button" data-vista="tablon">Tablón</button><button type="button" data-vista="cal">Calendario</button></div>
+   <div class="views" id="views"><button type="button" data-vista="tablon">Tablón</button><button type="button" data-vista="cal">Calendario</button><button type="button" data-vista="rec">Recolección</button><button type="button" data-vista="est">Estadísticas</button></div>
    <button type="button" class="btn vlista" data-lista="veh">Vehículos y objetos</button>
    <div class="tabs" id="tabs"></div>
    <div class="chips" id="chips"></div>
    <div id="lista"></div>
    <div id="cal" hidden></div>
+   <div id="rec" hidden>
+    <form id="rfrm" class="caja">
+     <h2>Apuntar lo recolectado</h2>
+     <div class="fg">
+      <label class="f">Material<select id="r-mat" required></select></label>
+      <label class="f">Cantidad<input id="r-cant" type="number" min="1" max="1000000" inputmode="numeric" required placeholder="Ej. 1500"></label>
+      <label class="f">Dónde lo has dejado<select id="r-dest"><option value="refineria">Refinería</option><option value="facility">Facility</option></select></label>
+      <label class="f">Región<select id="r-reg"></select></label>
+      <label class="f w">Detalle (opcional)<input id="r-nota" maxlength="80" placeholder="Ej. Refinería de Westgate, en la cola pública"></label>
+     </div>
+     <div class="fa"><button class="btn pri" type="submit" id="r-ok">Apuntar</button></div>
+    </form>
+    <div id="rlista"></div>
+   </div>
+   <div id="est" hidden></div>
   </section>
   <aside>
    <section>

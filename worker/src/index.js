@@ -277,6 +277,28 @@ async function permsTable(env) {
   return p;
 }
 
+// Recolección: totales de los últimos 30 días y lo último apuntado
+async function recoleccion(env) {
+  const desde = Date.now() - 30 * DAY;
+  const [tot, ult] = await env.DB.batch([
+    env.DB.prepare('SELECT material, destino, SUM(cantidad) AS n FROM recoleccion WHERE t>?1 GROUP BY material, destino').bind(desde),
+    env.DB.prepare(`SELECT r.id, r.t, r.material, r.cantidad, r.destino, r.region, r.nota, r.user_id AS porId, u.name AS por
+      FROM recoleccion r JOIN users u ON u.id=r.user_id WHERE r.t>?1 ORDER BY r.t DESC LIMIT 50`).bind(desde),
+  ]);
+  return { totales: tot.results, ultimas: ult.results };
+}
+// Solo cuentan las actividades que ya han empezado y no se han cancelado (así una serie futura no infla los números)
+async function estadisticas(env, dias) {
+  const now = Date.now(), desde = dias ? now - dias * DAY : 0;
+  const top = (sql) => env.DB.prepare(sql + ' GROUP BY u.id ORDER BY n DESC, u.name LIMIT 10').bind(desde, now);
+  const [crean, participan, recogen] = await env.DB.batch([
+    top('SELECT u.id, u.name, COUNT(*) AS n FROM activities a JOIN users u ON u.id=a.creator_id WHERE a.cancelled=0 AND a.t>?1 AND a.t<=?2'),
+    top('SELECT u.id, u.name, COUNT(*) AS n FROM signups s JOIN activities a ON a.id=s.activity_id JOIN users u ON u.id=s.user_id WHERE a.cancelled=0 AND a.t>?1 AND a.t<=?2'),
+    top('SELECT u.id, u.name, SUM(r.cantidad) AS n FROM recoleccion r JOIN users u ON u.id=r.user_id WHERE r.t>?1 AND r.t<=?2'),
+  ]);
+  return { crean: crean.results, participan: participan.results, recogen: recogen.results };
+}
+
 // Apuntar o quitar a alguien. Devuelve la actividad actualizada.
 async function join(env, ctx, id, user, on, puesto = null) {
   const a = await getActivity(env, id);
@@ -493,6 +515,27 @@ async function route(req, env, ctx) {
       ]));
     }
     return json(env, { ok: true, canceladas: todas.map(x => x.id) });
+  }
+  if (p === '/api/recoleccion' && m === 'GET') return json(env, await recoleccion(env));
+  if (p === '/api/recoleccion' && m === 'POST') {
+    const material = str(body.material, 60), cantidad = Math.floor(Number(body.cantidad) || 0);
+    if (!material) fail(400, 'Falta el material.');
+    if (cantidad < 1 || cantidad > 1000000) fail(400, 'La cantidad tiene que estar entre 1 y 1.000.000.');
+    if (!['refineria', 'facility'].includes(body.destino)) fail(400, 'Di si lo has dejado en la refinería o en la facility.');
+    await env.DB.prepare('INSERT INTO recoleccion (id,user_id,t,material,cantidad,destino,region,nota) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)')
+      .bind(rand(6), user.id, Date.now(), material, cantidad, body.destino, str(body.region, 40), str(body.nota, 80)).run();
+    return json(env, await recoleccion(env), 201);
+  }
+  if ((mm = p.match(/^\/api\/recoleccion\/([a-f0-9]+)$/)) && m === 'DELETE') {
+    const r = await env.DB.prepare('SELECT user_id FROM recoleccion WHERE id=?1').bind(mm[1]).first();
+    if (!r) fail(404, 'Eso ya no está apuntado.');
+    if (r.user_id !== user.id && !['oficial', 'mando'].includes(user.rank)) fail(403, 'Solo quien lo apuntó o un oficial puede borrarlo.');
+    await env.DB.prepare('DELETE FROM recoleccion WHERE id=?1').bind(mm[1]).run();
+    return json(env, await recoleccion(env));
+  }
+  if (p === '/api/estadisticas' && m === 'GET') {
+    const dias = [7, 30].includes(Number(url.searchParams.get('dias'))) ? Number(url.searchParams.get('dias')) : 0;
+    return json(env, await estadisticas(env, dias));
   }
   if (p === '/api/permisos' && m === 'PUT') {
     if (user.rank !== 'mando') fail(403, 'Solo el mando cambia los permisos.');
