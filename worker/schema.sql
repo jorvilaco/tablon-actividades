@@ -44,7 +44,9 @@ CREATE TABLE IF NOT EXISTS activities (
   closed INTEGER NOT NULL DEFAULT 0,
   puestos TEXT NOT NULL DEFAULT '',   -- JSON [{n:'Maquinista',c:1}]
   serie TEXT NOT NULL DEFAULT '',     -- id común de las que se repiten
-  cada TEXT NOT NULL DEFAULT ''       -- dia | semana
+  cada TEXT NOT NULL DEFAULT '',      -- dia | semana
+  mapa TEXT NOT NULL DEFAULT '',      -- JSON {e:{x,y,t}, d:{x,y,t}} encuentro y destino (0..1)
+  aportes TEXT NOT NULL DEFAULT ''    -- JSON [{k:'veh'|'mat', n, c}]
 );
 CREATE INDEX IF NOT EXISTS activities_t ON activities (t);
 
@@ -54,6 +56,15 @@ CREATE TABLE IF NOT EXISTS signups (
   created INTEGER NOT NULL,
   puesto TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (activity_id, user_id)
+);
+
+-- Quién lleva cada vehículo o material (item = 'veh|Camión' o 'mat|Hormigón')
+CREATE TABLE IF NOT EXISTS claims (
+  activity_id TEXT NOT NULL,
+  item TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  PRIMARY KEY (activity_id, item, user_id)
 );
 
 -- Qué rango puede crear cada tipo (el mando siempre puede todo)

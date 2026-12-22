@@ -10,15 +10,8 @@ const RO=['recluta','soldado','oficial','mando'];
 const RN={recluta:'Recluta',soldado:'Tropa',oficial:'Oficiales',mando:'Mando'};
 const REG=["Deadlands","Westgate","Callahan's Passage","The Fingers","Great March","Umbral Wildwood","Loch Mór","Reaching Trail","Endless Shore","Farranac Coast"];
 const MENC0=['@Regimiento','@Logística','@Constructores','@Reclutas','@Partisanos'];
-const PL=[
- {n:'En blanco'},
- {n:'Tren de mercancías',tipo:'logistica',titulo:'Tren de suministros al frente',min:3,max:5,dur:90,avisar:'@Logística',nota:'Salida desde el depósito. Traed ganas de cargar cajas.',puestos:'Maquinista 1\nCargador 3'},
- {n:'Farmeo de recursos',tipo:'recursos',titulo:'Farmeo de salvamento',min:2,max:4,dur:60,avisar:'@Regimiento',nota:'Traed martillo de recolección. Si alguien tiene camión, mejor.',puestos:'Camionero 1\nRecolector 3'},
- {n:'Defensas de la facility',tipo:'construccion',titulo:'Defensas de la facility',min:4,max:10,dur:120,avisar:'@Constructores',nota:'Los materiales ya están en el stockpile de la facility.',puestos:'Constructor 6\nCamionero 2'},
- {n:'Instrucción para reclutas',tipo:'instruccion',titulo:'Instrucción para reclutas',min:3,max:8,dur:60,avisar:'@Reclutas',nota:'',puestos:'',cada:'semana'},
- {n:'Partisanos',tipo:'partisanos',titulo:'Partisanos en la retaguardia',min:3,max:4,dur:120,avisar:'@Partisanos',nota:'',puestos:'Conductor 1\nTirador 3'},
- {n:'Operación',tipo:'operacion',titulo:'Operación',min:12,max:30,dur:180,avisar:'@Regimiento',nota:'',puestos:''}
-];
+const CAT=window.CATALOGO||{};
+const acts=t=>CAT[t]||[];
 const P0={recluta:['logistica','recursos','construccion'],soldado:['logistica','recursos','construccion','partisanos'],oficial:Object.keys(T),mando:Object.keys(T)};
 const LERR={cancelado:'Has cancelado el inicio de sesión.',caducado:'El inicio de sesión ha caducado. Prueba otra vez.',noguild:'Tu cuenta de Discord no está en el servidor del regimiento.',discord:'Discord no ha respondido bien. Prueba otra vez.'};
 const M=60e3,H=60*M,D=24*H;
@@ -30,7 +23,10 @@ const addDays=(t,n)=>{const x=new Date(t);x.setDate(x.getDate()+n);return +x};
 const NM=['Corvo','Tizón','Lince','Pardo','Ámbar','Roble','Cardo','Grulla','Zarza','Bruma','Cierzo','Ocre','Halcón','Ceniza'];
 const fill=(a,n)=>{const o=[...a];for(const x of NM){if(o.length>=n)break;if(!o.includes(x))o.push(x)}return o};
 
-let U=null, MENC=null, token='', DET='';
+let U=null, MENC=null, token='', DET='', REGS=[];
+const regOf=n=>REGS.find(r=>r.n===n);
+function near(reg,p){let b=null,bd=1e9;for(const[t,x,y,mj]of reg?.t||[]){const d=(x-p.x)**2+((y-p.y)*reg.r)**2*(mj?0.8:1);if(d<bd){bd=d;b=t}}return b||''}
+const ptTxt=(a,k)=>{const p=a.mapa?.[k];return p?(p.t||near(regOf(a.region),p)):''};
 try{token=localStorage.getItem(TK)||''}catch(e){}
 {
  const h=new URLSearchParams(location.hash.slice(1)),le=h.get('login_error');
@@ -42,20 +38,21 @@ try{token=localStorage.getItem(TK)||''}catch(e){}
 // ---------- datos de ejemplo ----------
 function seed(){
  const now=Date.now(),L=[];
- const add=(a,gp)=>L.push({puestos:[],serie:'',cada:'',...a,gp:gp||a.gente.map(()=>'')});
- add({id:'a1',tipo:'logistica',titulo:'Tren de suministros al frente',t:r15(now+40*M),dur:90,region:'Deadlands',min:3,max:5,voz:'Logística 1',avisar:'@Logística',por:'Varek',rango:'soldado',rtitulo:'Cabo',gente:['Varek','Mirlo'],r30:true,rep:true,nota:'Salimos del depósito de Westgate con dos vagones de munición. Falta un maquinista.',puestos:[{n:'Maquinista',c:1},{n:'Cargador',c:3}]},['Cargador','Cargador']);
+ const add=(a,gp)=>L.push({puestos:[],serie:'',cada:'',mapa:{},aportes:[],lleva:[],...a,gp:gp||a.gente.map(()=>'')});
+ const L2=(i,n)=>({i,id:n,name:n});
+ add({id:'a1',tipo:'logistica',titulo:'Tren de suministros al frente',t:r15(now+40*M),dur:90,region:'Deadlands',min:3,max:5,voz:'Logística 1',avisar:'@Logística',por:'Varek',rango:'soldado',rtitulo:'Cabo',gente:['Varek','Mirlo'],r30:true,rep:true,nota:'Salimos del depósito de Westgate con dos vagones de munición. Falta un maquinista.',puestos:[{n:'Maquinista',c:1},{n:'Cargador',c:3}],mapa:{e:{x:.3,y:.72},d:{x:.63,y:.27}},aportes:[{k:'veh',n:'Camión',c:2},{k:'mat',n:'Cajas de munición 7,62',c:30}],lleva:[L2('veh|Camión','Varek'),L2('mat|Cajas de munición 7,62','Mirlo')]},['Cargador','Cargador']);
  add({id:'a2',tipo:'recursos',titulo:'Farmeo de salvamento y refinería',t:now-15*M,dur:60,region:'Westgate',min:2,max:4,voz:'General 2',avisar:'@Regimiento',por:'Nube',rango:'recluta',rtitulo:'Recluta',gente:['Nube','Kessler'],r30:false,rep:false,nota:'Estamos en el campo de chatarra al norte de la ciudad. Traed martillo de recolección.'});
- add({id:'a3',tipo:'construccion',titulo:'Defensas de la facility',t:r15(now+3*H),dur:120,region:"Callahan's Passage",min:6,max:10,voz:'Obras',avisar:'@Constructores',por:'Hierro',rango:'oficial',rtitulo:'Teniente',gente:fill(['Hierro'],4),r30:true,rep:true,nota:'Muros de hormigón y dos búnkeres de ametralladora. Los materiales ya están en el stockpile.',puestos:[{n:'Constructor',c:6},{n:'Camionero',c:2}]},['','Constructor','Constructor','Camionero']);
+ add({id:'a3',tipo:'construccion',titulo:'Defensas de la facility',t:r15(now+3*H),dur:120,region:"Callahan's Passage",min:6,max:10,voz:'Obras',avisar:'@Constructores',por:'Hierro',rango:'oficial',rtitulo:'Teniente',gente:fill(['Hierro'],4),r30:true,rep:true,nota:'Muros de hormigón y dos búnkeres de ametralladora. Los materiales ya están en el stockpile.',puestos:[{n:'Constructor',c:6},{n:'Camionero',c:2}],mapa:{e:{x:.52,y:.44}},aportes:[{k:'veh',n:'Camión',c:2},{k:'mat',n:'Hormigón',c:50},{k:'mat',n:'Sacos de arena',c:40}],lleva:[L2('veh|Camión','Corvo'),L2('mat|Hormigón','Hierro')]},['','Constructor','Constructor','Camionero']);
  for(let i=0;i<4;i++)add({id:'s1-'+i,tipo:'instruccion',titulo:'Instrucción: logística básica',t:addDays(at(1,19,30),7*i),dur:60,region:'Westgate',min:3,max:8,voz:'Instrucción',avisar:'@Reclutas',por:'Sauce',rango:'oficial',rtitulo:'Sargento',gente:i?['Sauce']:fill(['Sauce'],5),r30:true,rep:false,nota:'Cargar camiones, usar el stockpile y no perder el material por el camino. Pensada para reclutas.',serie:'s1',cada:'semana'});
- for(let i=0;i<3;i++)add({id:'s2-'+i,tipo:'instruccion',titulo:'Instrucción: artillería y morteros',t:addDays(at(3,21,0),7*i),dur:90,region:'Great March',min:4,max:10,voz:'Instrucción',avisar:'@Reclutas',por:'Hierro',rango:'oficial',rtitulo:'Teniente',gente:i?['Hierro']:fill(['Hierro'],2),r30:true,rep:true,nota:'Cálculo de distancias, observador y cadencia. Se practica en la zona de retaguardia.',serie:'s2',cada:'semana',puestos:[{n:'Observador',c:2},{n:'Artillero',c:6}]},i?['']:['','Observador']);
- add({id:'a5',tipo:'partisanos',titulo:'Partisanos en la retaguardia',t:at(2,22,0),dur:120,region:'The Fingers',min:3,max:4,voz:'Sigilo',avisar:'@Partisanos',por:'Mirlo',rango:'soldado',rtitulo:'Soldado Primero',gente:['Mirlo'],r30:true,rep:true,nota:'Cortar suministro enemigo en las carreteras de la costa. Lanzacohetes y explosivos.',puestos:[{n:'Conductor',c:1},{n:'Tirador',c:3}]},['Conductor']);
- add({id:'a6',tipo:'operacion',titulo:'Operación: defensa del puente',t:at(5,20,0),dur:180,region:'Great March',min:15,max:30,voz:'Operaciones',avisar:'@Regimiento',por:'Brea',rango:'mando',rtitulo:'Director de Operaciones',gente:fill(['Brea','Hierro'],9),r30:true,rep:true,nota:'Operación grande del regimiento. Brief en voz 15 min antes.'});
+ for(let i=0;i<3;i++)add({id:'s2-'+i,tipo:'instruccion',titulo:'Instrucción: artillería y morteros',t:addDays(at(3,21,0),7*i),dur:90,region:'Great March',min:4,max:10,voz:'Instrucción',avisar:'@Reclutas',por:'Hierro',rango:'oficial',rtitulo:'Teniente',gente:i?['Hierro']:fill(['Hierro'],2),r30:true,rep:true,nota:'Cálculo de distancias, observador y cadencia. Se practica en la zona de retaguardia.',serie:'s2',cada:'semana',puestos:[{n:'Observador',c:2},{n:'Artillero',c:6}],mapa:{e:{x:.4,y:.62}},aportes:[{k:'veh',n:'Camión',c:1},{k:'mat',n:'Proyectiles de mortero',c:40}],lleva:[]},i?['']:['','Observador']);
+ add({id:'a5',tipo:'partisanos',titulo:'Partisanos en la retaguardia',t:at(2,22,0),dur:120,region:'The Fingers',min:3,max:4,voz:'Sigilo',avisar:'@Partisanos',por:'Mirlo',rango:'soldado',rtitulo:'Soldado Primero',gente:['Mirlo'],r30:true,rep:true,nota:'Cortar suministro enemigo en las carreteras de la costa. Lanzacohetes y explosivos.',puestos:[{n:'Conductor',c:1},{n:'Tirador',c:3}],mapa:{e:{x:.45,y:.55},d:{x:.7,y:.3}},aportes:[{k:'veh',n:'Blindado',c:1},{k:'mat',n:'Explosivos',c:10}],lleva:[L2('veh|Blindado','Mirlo')]},['Conductor']);
+ add({id:'a6',tipo:'operacion',titulo:'Operación: defensa del puente',t:at(5,20,0),dur:180,region:'Great March',min:15,max:30,voz:'Operaciones',avisar:'@Regimiento',por:'Brea',rango:'mando',rtitulo:'Director de Operaciones',gente:fill(['Brea','Hierro'],9),r30:true,rep:true,nota:'Operación grande del regimiento. Brief en voz 15 min antes.',mapa:{e:{x:.5,y:.5}},aportes:[{k:'veh',n:'Tanque ligero',c:3},{k:'veh',n:'Camión',c:4},{k:'mat',n:'Gasolina',c:20}],lleva:[L2('veh|Tanque ligero','Brea'),L2('veh|Camión','Hierro')]});
  return L;
 }
-const fix=a=>({puestos:[],serie:'',cada:'',...a,gp:a.gp&&a.gp.length===a.gente.length?a.gp:a.gente.map(()=>'')});
+const fix=a=>({puestos:[],serie:'',cada:'',mapa:{},aportes:[],lleva:[],...a,mapa:a.mapa||{},aportes:a.aportes||[],lleva:a.lleva||[],gp:a.gp&&a.gp.length===a.gente.length?a.gp:a.gente.map(()=>'')});
 
 let S;
-function fresh(){return {acts:LIVE?[]:seed(),rol:'soldado',filtro:'todas',tipo:'',sel:LIVE?'':'a1',perm:JSON.parse(JSON.stringify(P0)),draft:null,vista:'tablon',semana:0,v:2}}
+function fresh(){return {acts:LIVE?[]:seed(),rol:'soldado',filtro:'todas',tipo:'',sel:LIVE?'':'a1',perm:JSON.parse(JSON.stringify(P0)),draft:null,vista:'tablon',semana:0,v:3}}
 function load(d){
  if(LIVE){
   S=fresh();
@@ -65,7 +62,7 @@ function load(d){
  }
  if(d&&d.acts){S=d}
  else{try{const x=JSON.parse(localStorage.getItem('tablon-v1'));if(x&&x.acts)S=x}catch(e){}}
- if(!S||S.v!==2){const old=S;S=fresh();if(old){S.rol=old.rol||S.rol;S.perm=old.perm||S.perm}}
+ if(!S||S.v!==3){const old=S;S=fresh();if(old){S.rol=old.rol||S.rol;S.perm=old.perm||S.perm}}
  S.acts=S.acts.map(fix);S.vista=S.vista||'tablon';S.semana=S.semana|0;
 }
 function save(){try{
@@ -102,6 +99,8 @@ function upsert(a){a=fix(a);const i=S.acts.findIndex(x=>x.id===a.id);if(i<0)S.ac
 const can=(rol,tipo)=>rol==='mando'||(S.perm[rol]||[]).includes(tipo);
 const myIdx=a=>LIVE?(U?(a.ids||[]).indexOf(U.id):-1):a.gente.indexOf('Tú');
 const mine=a=>myIdx(a)>=0;
+const meId=()=>LIVE?U?.id:'Tú';
+const lleva=(a,i)=>a.lleva.filter(c=>c.i===i);
 const boss=a=>LIVE?!!U&&(a.porId===U.id||['oficial','mando'].includes(U.rank)):a.por==='Tú'||S.rol==='oficial'||S.rol==='mando';
 const isEnd=a=>Date.now()>a.t+a.dur*M;
 const isOn=a=>Date.now()>=a.t&&!isEnd(a);
@@ -181,12 +180,37 @@ function card(a,inDlg){
  <div class="meta"><span><b>${esc(when(a))}</b></span><span>${esc(a.region)}</span>${a.voz?`<span>Voz: ${esc(a.voz)}</span>`:''}<span>Por ${esc(a.por)}${rt?' · '+esc(rt):''}</span></div>
  ${rp?`<span class="rep">${rp}</span>`:''}
  ${a.nota?`<p class="nota">${esc(a.nota)}</p>`:''}
+ ${a.mapa.e||a.mapa.d?`<div>${inDlg?mapHTML(a.region,a.mapa):mapHTML(a.region,a.mapa,{small:1,btn:a.id})}${mapLine(a)}</div>`:''}
  <div><div class="prog${n>=a.min?' ok':''}"><i style="width:${Math.min(100,n/cap*100)}%"></i><s style="left:calc(${a.min/cap*100}% - 1px)" title="Mínimo"></s></div>
  <div class="cnt"><b>${n}</b> apuntados · mínimo ${a.min}${a.max?' · máximo '+a.max:''}</div></div>
  ${pst}
+ ${aportesHTML(a)}
  <div class="ppl">${a.gente.map((p,i)=>`<span class="${i===myIdx(a)?'me':''}">${esc(p)}${a.gp[i]&&!a.puestos.length?'':''}</span>`).join('')}</div>
  <div class="acts">${isEnd(a)?'':`<button type="button" class="btn ${me?'':'pri'}" data-j="${esc(a.id)}" ${full?'disabled':''}>${me?'Desapuntarme':full?'Completa':'Apuntarme'}</button>${me&&a.puestos.length?`<button type="button" class="btn" data-pk="${esc(a.id)}">Cambiar puesto</button>`:''}`}${inDlg?'':`<button type="button" class="btn" data-v="${esc(a.id)}">Ver aviso</button>`}${boss(a)&&!isEnd(a)?`<button type="button" class="btn" data-e="${esc(a.id)}">Editar</button><button type="button" class="btn" data-x="${esc(a.id)}">Cancelar</button>`:''}</div>
 </article>`;
+}
+function mapHTML(region,mapa,o={}){
+ const reg=regOf(region);if(!reg)return '';
+ const pc=v=>(v*100).toFixed(2)+'%',tag=o.btn?'button':'div';
+ const towns=reg.t.map(([t,x,y,mj])=>`<span class="tw ${mj?'mj':'mn'}" style="left:${pc(x)};top:${pc(y)}">${esc(t)}</span>`).join('');
+ const e=mapa?.e,d=mapa?.d;
+ const line=e&&d?`<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="${e.x*100}" y1="${e.y*100}" x2="${d.x*100}" y2="${d.y*100}" stroke="#e0661b" stroke-width="0.8" stroke-dasharray="2 1.5" vector-effect="non-scaling-stroke" style="stroke-width:3px"/></svg>`:'';
+ const pin=(p,k,l)=>p?`<span class="pin ${k}" style="left:${pc(p.x)};top:${pc(p.y)}"><b>${l}</b><i></i></span>`:'';
+ return `<${tag} ${o.btn?`type="button" data-d="${esc(o.btn)}" aria-label="Ver el mapa en grande"`:''} class="map${o.small?' sm':''}${o.pick?' pick':''}" ${o.id?`id="${o.id}"`:''} style="aspect-ratio:1/${reg.r}"><img src="mapas/${esc(reg.id)}.webp" alt="Mapa de ${esc(reg.n)}" draggable="false">${towns}<span class="rn">${esc(reg.n)}</span>${line}${pin(e,'e','Encuentro')}${pin(d,'d','Destino')}</${tag}>`;
+}
+function mapLine(a){
+ const e=ptTxt(a,'e'),d=ptTxt(a,'d');if(!e&&!d)return '';
+ return `<p class="mapt">${e?`Encuentro: <b>cerca de ${esc(e)}</b>`:''}${e&&d?' · ':''}${d?`Destino: <b>cerca de ${esc(d)}</b>`:''}</p>`;
+}
+function aportesHTML(a){
+ if(!a.aportes.length)return '';
+ const me=meId(),act=!isEnd(a);
+ const grp=(k,h)=>{const l=a.aportes.filter(q=>q.k===k);if(!l.length)return '';return `<div class="apo"><h4>${h}</h4>${l.map(q=>{
+  const id=k+'|'+q.n,w=lleva(a,id),yo=w.some(c=>c.id===me),cap=k==='veh'?q.c:1,ok=w.length>=cap;
+  const txt=k==='veh'?`<b>${esc(q.n)} ${w.length}/${q.c}</b>${w.length?esc(w.map(c=>c.name).join(', ')):'nadie aún'}`:`<b>${esc(q.n)} ×${q.c}</b>${w.length?'lo lleva '+esc(w[0].name):'falta'}`;
+  const bt=act&&(yo||!ok)?`<button type="button" class="mini${yo?' on':''}" data-ap="${esc(a.id)}" data-it="${esc(id)}">${yo?'Ya no':k==='veh'?'Llevo uno':'Lo llevo yo'}</button>`:'';
+  return `<div class="arow${ok?' ok':''}"><span>${txt}</span>${bt}</div>`}).join('')}</div>`};
+ return grp('veh','Vehículos')+grp('mat','Material');
 }
 function calendar(acts){
  const base=new Date();base.setHours(0,0,0,0);base.setDate(base.getDate()-((base.getDay()+6)%7)+7*S.semana);
@@ -210,7 +234,7 @@ function preview(){
  <div class="av"><svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><rect x="6" y="14" width="52" height="40" rx="3" fill="#7c6a3e"/><path d="M6 22 58 46" stroke="#4d4224" stroke-width="6"/><path d="M20 30h24" stroke="#e0661b" stroke-width="4"/></svg></div>
  <div><div><b style="color:#fff">Tablón</b> <em style="font-style:normal;font-size:11px;background:#5865f2;color:#fff;border-radius:4px;padding:1px 5px">BOT</em> <small style="color:#949ba4">hoy a las ${hm(Date.now())}</small></div><div>${men}${head}</div></div>
  <div class="emb"><b class="t">${esc(a.titulo)}</b>${a.nota?`<div>${esc(a.nota)}</div>`:''}
-  <div class="f"><div><b>Cuándo</b>${esc(when(a))}</div><div><b>Dónde</b>${esc(a.region)}</div><div><b>Gente</b>${n} de ${a.min} mín.${a.max?' · máx. '+a.max:''}</div><div><b>Voz</b>${esc(a.voz||'—')}</div><div><b>Tipo</b>${ty.n}</div><div><b>Apuntados</b>${esc(a.gente.join(', ')||'nadie aún')}</div>${a.puestos.length?`<div style="grid-column:1/-1"><b>Puestos</b>${esc(a.puestos.map(q=>`${q.n}: ${used(a,q.n)}/${q.c}`).join(' · '))}</div>`:''}</div>
+  <div class="f"><div><b>Cuándo</b>${esc(when(a))}</div><div><b>Dónde</b>${esc(a.region)}</div><div><b>Gente</b>${n} de ${a.min} mín.${a.max?' · máx. '+a.max:''}</div><div><b>Voz</b>${esc(a.voz||'—')}</div><div><b>Tipo</b>${ty.n}</div><div><b>Apuntados</b>${esc(a.gente.join(', ')||'nadie aún')}</div>${ptTxt(a,'e')?`<div><b>Punto de encuentro</b>Cerca de ${esc(ptTxt(a,'e'))}</div>`:''}${ptTxt(a,'d')?`<div><b>Destino</b>Cerca de ${esc(ptTxt(a,'d'))}</div>`:''}${a.aportes.some(q=>q.k==='veh')?`<div style="grid-column:1/-1"><b>Vehículos</b>${esc(a.aportes.filter(q=>q.k==='veh').map(q=>`${q.n} ${lleva(a,'veh|'+q.n).length}/${q.c}`).join(' · '))}</div>`:''}${a.aportes.some(q=>q.k==='mat')?`<div style="grid-column:1/-1"><b>Material</b>${esc(a.aportes.filter(q=>q.k==='mat').map(q=>{const w=lleva(a,'mat|'+q.n)[0];return `${q.n} ×${q.c}: ${w?'lo lleva '+w.name:'falta'}`}).join(' · '))}</div>`:''}${a.puestos.length?`<div style="grid-column:1/-1"><b>Puestos</b>${esc(a.puestos.map(q=>`${q.n}: ${used(a,q.n)}/${q.c}`).join(' · '))}</div>`:''}</div>
   <div class="ft">Creada por ${esc(a.por)}${a.cada?' · '+repTxt(a).toLowerCase():''}${a.r30?' · recordatorio 30 min antes':''}${a.rep?' · aviso cada hora si falta gente':''}</div></div>
  <div class="dcb"><span class="g">Apuntarme</span><span>Salir</span><span>Ver en la web</span></div>
 </div>`;
@@ -265,6 +289,17 @@ async function doJoin(a,on,puesto){
  else{a.gente.push('Tú');a.gp.push(puesto||'');toast(a.gente.length===a.min?`¡Mínimo alcanzado! El bot avisaría: ya sois ${a.min}, podéis salir.`:'Apuntado. Te llegaría recordatorio por Discord.')}
  render();
 }
+async function doAporte(a,item){
+ if(LIVE){
+  try{upsert((await api(`/api/actividades/${encodeURIComponent(a.id)}/aporte`,'POST',{item})).actividad);render()}catch(err){toast(err.message);loadList().catch(()=>{})}
+  return;
+ }
+ const q=a.aportes.find(x=>x.k+'|'+x.n===item);if(!q)return;
+ const w=lleva(a,item),yo=w.some(c=>c.id==='Tú');
+ if(yo)a.lleva=a.lleva.filter(c=>!(c.i===item&&c.id==='Tú'));
+ else if(w.length<(q.k==='veh'?q.c:1))a.lleva.push({i:item,id:'Tú',name:'Tú'});
+ S.sel=a.id;render();toast(yo?'Quitado.':q.k==='veh'?`Llevas un ${q.n}.`:`Llevas ${q.n}.`);
+}
 async function doCancel(a,serie){
  let ids=[a.id];
  if(LIVE){
@@ -279,57 +314,77 @@ async function doCancel(a,serie){
 // ---------- formulario ----------
 const pad=n=>String(n).padStart(2,'0');
 const dtl=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
-const FIELDS=['f-plant','f-titulo','f-tipo','f-region','f-cuando','f-dur','f-min','f-max','f-voz','f-avisar','f-ahora','f-r30','f-rep','f-nota','f-puestos','f-cada','f-veces'];
+const FIELDS=['f-plant','f-titulo','f-tipo','f-region','f-cuando','f-dur','f-min','f-max','f-voz','f-avisar','f-ahora','f-r30','f-rep','f-nota','f-puestos','f-cada','f-veces','f-veh','f-mat','f-mapa'];
 const val=e=>e.type==='checkbox'?e.checked:e.value;
 function setv(id,v){const e=$(id);if(e.type==='checkbox')e.checked=!!v;else e.value=v??''}
 const pTxt=ps=>(ps||[]).map(q=>`${q.n} ${q.c}`).join('\n');
-function pParse(s){const seen=new Set();return String(s||'').split('\n').map(l=>{const m=l.trim().match(/^(.+?)\s*[x×:]?\s*(\d+)?$/);return m?{n:m[1].trim().slice(0,24),c:Math.min(30,Math.max(1,+m[2]||1))}:null}).filter(q=>q&&q.n&&!seen.has(q.n)&&seen.add(q.n)).slice(0,8)}
-let EDIT='';
+function pParse(s){const seen=new Set();return String(s||'').split('\n').map(l=>{const m=l.trim().match(/^(.+?)\s*[x×:]?\s*(\d+)?$/);return m?{n:m[1].trim().slice(0,30),c:Math.min(9999,Math.max(1,+m[2]||1))}:null}).filter(q=>q&&q.n&&!seen.has(q.n)&&seen.add(q.n)).slice(0,8)}
+let EDIT='',MM='e';
+const aTxt=(l,k)=>(l||[]).filter(q=>q.k===k).map(q=>`${q.n} ${q.c}`).join('\n');
+const aParse=(s,k)=>pParse(s.replace(/^(.*?)\s*[x×:]?\s*(\d+)\s*$/gm,(m,n,c)=>`${n} ${Math.min(9999,+c)}`)).map(q=>({k,n:q.n.slice(0,30),c:q.c}));
+function fmap(){try{return JSON.parse($('f-mapa').value)||{}}catch(e){return {}}}
+function drawFormMap(){
+ const m=fmap(),reg=regOf($('f-region').value);
+ $('f-map').innerHTML=reg?mapHTML(reg.n,m,{pick:1,id:'fm'}):'<p class="hint">No hay mapa para esta región.</p>';
+ document.querySelectorAll('[data-mm]').forEach(b=>b.dataset.mm!=='x'&&b.setAttribute('aria-pressed',b.dataset.mm===MM));
+ const e=m.e&&(m.e.t||near(reg,m.e)),d=m.d&&(m.d.t||near(reg,m.d));
+ $('f-maptxt').textContent=(e||d)?[e&&`Encuentro: cerca de ${e}`,d&&`Destino: cerca de ${d}`].filter(Boolean).join(' · ')+'. Pincha para moverlo.':MM==='e'?'Pincha en el mapa para marcar el punto de encuentro.':'Pincha en el mapa para marcar el destino.';
+}
 function warn(){
  const t=$('f-tipo').value,old=EDIT&&S.acts.find(x=>x.id===EDIT),ok=can(S.rol,t)||(old&&old.tipo===t);
  $('fwarn').hidden=ok;$('fwarn').textContent=ok?'':`Tu rango (${RN[S.rol]}) no puede crear actividades de tipo ${T[t].n}. Elige otro tipo o pídeselo a un oficial.`;
  $('fok').disabled=!ok;$('f-cuando').disabled=$('f-ahora').checked;
  $('l-cada').hidden=!!EDIT;$('l-veces').hidden=!!EDIT||!$('f-cada').value;
 }
+let AUTO='';
+function fillActs(){$('f-plant').innerHTML=acts($('f-tipo').value).map((p,i)=>`<option value="${i}">${esc(p.titulo.replace(/^(Instrucción|Operación): /,''))}</option>`).join('')+'<option value="-1">Otra (en blanco)</option>'}
 function applyPlant(i){
- const p=PL[i];if(!p||!p.tipo)return;
- setv('f-titulo',p.titulo);setv('f-tipo',p.tipo);setv('f-min',p.min);setv('f-max',p.max);setv('f-dur',p.dur);setv('f-nota',p.nota);setv('f-puestos',p.puestos);setv('f-cada',p.cada||'');
+ const p=acts($('f-tipo').value)[i];
+ if(!p){if($('f-titulo').value===AUTO){setv('f-titulo','');AUTO=''}return}
+ AUTO=p.titulo;
+ setv('f-titulo',p.titulo);setv('f-min',p.min);setv('f-max',p.max);setv('f-dur',p.dur);setv('f-nota',p.nota);setv('f-puestos',p.puestos);setv('f-veh',p.veh||'');setv('f-mat',p.mat||'');setv('f-cada',p.cada||'');
  if([...$('f-avisar').options].some(o=>o.value===p.avisar))setv('f-avisar',p.avisar);
 }
 function openForm(urgent,draft,edit){
  EDIT=edit?edit.id:(draft&&draft._edit)||'';
  const old=EDIT&&S.acts.find(x=>x.id===EDIT);if(EDIT&&!old)EDIT='';
  $('f-tipo').innerHTML=Object.entries(T).map(([k,v])=>{const ok=can(S.rol,k)||(old&&old.tipo===k);return `<option value="${k}" ${ok?'':'disabled'}>${v.n}${ok?'':' (sin permiso)'}</option>`}).join('');
- $('f-plant').innerHTML=PL.map((p,i)=>`<option value="${i}">${p.n}</option>`).join('');
- $('f-region').innerHTML=REG.map(r=>`<option>${esc(r)}</option>`).join('');
+ $('f-region').innerHTML=(REGS.length?REGS.map(r=>r.n):REG).map(r=>`<option>${esc(r)}</option>`).join('');MM='e';
  $('f-avisar').innerHTML=[...(MENC||MENC0),'Sin mención'].map(r=>`<option>${esc(r)}</option>`).join('');
  $('f-plant').closest('label').hidden=!!EDIT;
- if(draft){FIELDS.forEach(id=>id in draft&&setv(id,draft[id]))}
+ if(draft){setv('f-tipo',draft['f-tipo']);fillActs();FIELDS.forEach(id=>id in draft&&setv(id,draft[id]))}
  else if(old){
   $('frm').reset();
-  setv('f-titulo',old.titulo);setv('f-tipo',old.tipo);setv('f-dur',old.dur);setv('f-min',old.min);setv('f-max',old.max||'');setv('f-voz',old.voz);setv('f-nota',old.nota);setv('f-puestos',pTxt(old.puestos));
+  setv('f-titulo',old.titulo);setv('f-tipo',old.tipo);setv('f-dur',old.dur);setv('f-min',old.min);setv('f-max',old.max||'');setv('f-voz',old.voz);setv('f-nota',old.nota);setv('f-puestos',pTxt(old.puestos));setv('f-veh',aTxt(old.aportes,'veh'));setv('f-mat',aTxt(old.aportes,'mat'));setv('f-mapa',JSON.stringify(old.mapa||{}));
   if(![...$('f-region').options].some(o=>o.value===old.region))$('f-region').insertAdjacentHTML('beforeend',`<option>${esc(old.region)}</option>`);setv('f-region',old.region);
   if(![...$('f-avisar').options].some(o=>o.value===old.avisar))$('f-avisar').insertAdjacentHTML('beforeend',`<option>${esc(old.avisar)}</option>`);setv('f-avisar',old.avisar);
   setv('f-cuando',dtl(old.t));setv('f-ahora',false);setv('f-r30',old.r30);setv('f-rep',old.rep);setv('f-cada','');
  }else{
   $('frm').reset();
   const first=Object.keys(T).find(k=>can(S.rol,k));
-  const pi=urgent?PL.findIndex(p=>p.tipo==='construccion'&&can(S.rol,'construccion')):PL.findIndex(p=>p.tipo===first);
-  setv('f-plant',Math.max(0,pi));applyPlant(Math.max(0,pi));
+  setv('f-tipo',urgent&&can(S.rol,'construccion')?'construccion':first);fillActs();
+  setv('f-plant',urgent?'-1':'0');if(!urgent)applyPlant(0);
   if(urgent){setv('f-titulo','Hacen falta manos ahora');setv('f-min',3);setv('f-dur',60);setv('f-puestos','');setv('f-cada','');setv('f-nota','Estoy con un trabajo que necesita más gente. Venid a voz y os explico.')}
-  if(!can(S.rol,$('f-tipo').value))setv('f-tipo',first);
-  setv('f-cuando',dtl(r15(Date.now()+H)));setv('f-ahora',!!urgent);
+  setv('f-cuando',dtl(r15(Date.now()+H)));setv('f-ahora',!!urgent);setv('f-mapa','{}');
  }
  $('ftit').textContent=EDIT?'Editar actividad':urgent?'Necesito manos ya':'Nueva actividad';
  $('fok').textContent=EDIT?'Guardar cambios':'Publicar';
- warn();
+ warn();drawFormMap();
  if($('info').open)$('info').close();
  if(!$('dlg').open)$('dlg').showModal();
  snap();
 }
 function snap(){S.draft=$('dlg').open?{...Object.fromEntries(FIELDS.map(id=>[id,val($(id))])),_edit:EDIT}:null;save()}
 
-$('frm').addEventListener('input',e=>{if(e.target.id==='f-plant')applyPlant(+e.target.value);warn();snap()});
+$('frm').addEventListener('input',e=>{if(e.target.id==='f-tipo'&&!EDIT){fillActs();if(!$('f-titulo').value||$('f-titulo').value===AUTO)applyPlant(0);else setv('f-plant','-1')}if(e.target.id==='f-plant')applyPlant(+e.target.value);if(e.target.id==='f-region'){setv('f-mapa','{}');drawFormMap()}warn();snap()});
+$('f-map').addEventListener('click',e=>{
+ const box=e.target.closest('#fm');if(!box)return;const reg=regOf($('f-region').value);if(!reg)return;
+ const r=box.getBoundingClientRect(),p={x:+((e.clientX-r.left)/r.width).toFixed(4),y:+((e.clientY-r.top)/r.height).toFixed(4)};
+ p.t=near(reg,p);const m=fmap();m[MM]=p;setv('f-mapa',JSON.stringify(m));
+ if(MM==='e'&&!m.d&&['logistica','partisanos'].includes($('f-tipo').value))MM='d';
+ drawFormMap();snap();
+});
+$('f-mapbox').addEventListener('click',e=>{const b=e.target.closest('[data-mm]');if(!b)return;if(b.dataset.mm==='x'){setv('f-mapa','{}');MM='e'}else MM=b.dataset.mm;drawFormMap();snap()});
 $('frm').addEventListener('change',()=>{warn();snap()});
 $('fcancel').addEventListener('click',()=>{$('dlg').close()});
 $('dlg').addEventListener('close',()=>{S.draft=null;EDIT='';save()});
@@ -341,7 +396,7 @@ $('frm').addEventListener('submit',async e=>{
  const ahora=$('f-ahora').checked,ct=$('f-cuando').value;
  const t=ahora||!ct?Date.now():+new Date(ct);
  const min=Math.max(1,+$('f-min').value||1),mx=+$('f-max').value||0;
- const a={tipo,titulo,t,dur:+$('f-dur').value,region:$('f-region').value,min,max:mx&&mx>=min?mx:0,voz:$('f-voz').value.trim(),avisar:$('f-avisar').value,r30:$('f-r30').checked,rep:$('f-rep').checked,nota:$('f-nota').value.trim(),puestos:pParse($('f-puestos').value)};
+ const a={tipo,titulo,t,dur:+$('f-dur').value,region:$('f-region').value,min,max:mx&&mx>=min?mx:0,voz:$('f-voz').value.trim(),avisar:$('f-avisar').value,r30:$('f-r30').checked,rep:$('f-rep').checked,nota:$('f-nota').value.trim(),puestos:pParse($('f-puestos').value).map(q=>({n:q.n.slice(0,24),c:Math.min(30,q.c)})),mapa:fmap(),aportes:[...aParse($('f-veh').value,'veh'),...aParse($('f-mat').value,'mat')]};
  const cada=old?'':$('f-cada').value,veces=cada?Math.min(12,Math.max(2,+$('f-veces').value||4)):1;
  const ts=[...Array(veces)].map((_,i)=>addDays(t,i*(cada==='dia'?1:7)));
  let made=[];
@@ -352,10 +407,10 @@ $('frm').addEventListener('submit',async e=>{
    else made=(await api('/api/actividades','POST',{...a,cada,ts})).actividades;
   }else if(old){
    const names=a.puestos.map(q=>q.n);
-   made=[{...old,...a,gp:old.gp.map(x=>names.includes(x)?x:'')}];
+   const its=a.aportes.map(q=>q.k+'|'+q.n);made=[{...old,...a,gp:old.gp.map(x=>names.includes(x)?x:''),lleva:old.lleva.filter(c=>its.includes(c.i))}];
   }else{
    const serie=veces>1?'u'+Date.now():'';
-   made=ts.map((x,i)=>({...a,t:x,id:'u'+Date.now()+'-'+i,por:'Tú',rango:S.rol,rtitulo:'',gente:['Tú'],gp:[''],serie,cada:serie?cada:''}));
+   made=ts.map((x,i)=>({...a,t:x,id:'u'+Date.now()+'-'+i,por:'Tú',rango:S.rol,rtitulo:'',gente:['Tú'],gp:[''],lleva:[],serie,cada:serie?cada:''}));
   }
  }catch(err){toast(err.message);$('fok').disabled=false;return}
  $('fok').disabled=false;
@@ -393,17 +448,19 @@ document.addEventListener('click',async e=>{
   b.disabled=true;await doJoin(a,true,'');
  }
  else if(d.pk){const a=find(d.pk);if(a)pickPuesto(a)}
+ else if(d.ap){const a=find(d.ap);if(a){b.disabled=true;await doAporte(a,d.it)}}
  else if(d.ps!==undefined){const a=find(b.closest('[data-pa]')?.dataset.pa);$('info').close();if(a)await doJoin(a,true,d.ps)}
  else if(d.v){S.sel=d.v;render();if(innerWidth<980)$('preview').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
  else if(d.e){const a=find(d.e);if(a)openForm(false,null,a)}
  else if(d.x){const a=find(d.x);if(!a)return;if(a.serie&&S.acts.some(x=>x.serie===a.serie&&x.id!==a.id&&x.t>a.t))askCancel(a);else{b.disabled=true;await doCancel(a,false)}}
  else if(d.xc){const[id,s]=d.xc.split('|'),a=find(id);if(a)await doCancel(a,s==='1')}
 });
-addEventListener('claude:export',e=>e.detail.setRows('#lista',S.acts.map(a=>({Actividad:a.titulo,Tipo:(T[a.tipo]||{}).n,'Cuándo':when(a),'Región':a.region,'Mínimo':a.min,'Máximo':a.max||'',Puestos:a.puestos.map(q=>`${q.n} ${used(a,q.n)}/${q.c}`).join(', '),Apuntados:a.gente.map((p,i)=>a.gp[i]?`${p} (${a.gp[i]})`:p).join(', '),Estado:status(a)[0],Repite:repTxt(a),Creada_por:a.por,Nota:a.nota}))));
+addEventListener('claude:export',e=>e.detail.setRows('#lista',S.acts.map(a=>({Actividad:a.titulo,Tipo:(T[a.tipo]||{}).n,'Cuándo':when(a),'Región':a.region,'Mínimo':a.min,'Máximo':a.max||'',Puestos:a.puestos.map(q=>`${q.n} ${used(a,q.n)}/${q.c}`).join(', '),Encuentro:ptTxt(a,'e'),Destino:ptTxt(a,'d'),'Vehículos':a.aportes.filter(q=>q.k==='veh').map(q=>`${q.n} ${lleva(a,'veh|'+q.n).length}/${q.c}`).join(', '),Material:a.aportes.filter(q=>q.k==='mat').map(q=>`${q.n} ×${q.c}${lleva(a,'mat|'+q.n).length?' (cubierto)':''}`).join(', '),Apuntados:a.gente.map((p,i)=>a.gp[i]?`${p} (${a.gp[i]})`:p).join(', '),Estado:status(a)[0],Repite:repTxt(a),Creada_por:a.por,Nota:a.nota}))));
 
-function start(d){
+async function start(d){
  load(d);
  render();
+ try{REGS=await (await fetch('mapas/regiones.json')).json();render()}catch(e){}
  const dr=S.draft;
  if(LIVE)loadLive().then(()=>{if(dr&&U)openForm(false,dr)});
  else if(dr)openForm(false,dr);

@@ -158,6 +158,30 @@ label.f input,label.f select,label.f textarea{font-weight:400;padding:9px 10px;m
 .ev b{display:block;font-size:14px}
 .ev.fin{opacity:.5}.ev.falta i{font-style:normal;color:light-dark(#8a3a07,#ffb27a)}
 #cal{container-type:inline-size}
+.map{position:relative;width:100%;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--line) 45%,transparent);container-type:inline-size;user-select:none;-webkit-user-select:none}
+.map img{position:absolute;inset:0;width:100%;height:100%}
+.map .tw{position:absolute;transform:translate(-50%,-50%);font:600 clamp(9px,2.3cqi,13px)/1.1 var(--hd);color:#2b2a1f;text-shadow:0 0 3px #efe9d8,0 0 3px #efe9d8,0 0 2px #efe9d8;white-space:nowrap;pointer-events:none}
+.map .tw.mn{font-weight:500;font-size:clamp(8px,1.9cqi,11px);color:#4a4836}
+.map.sm .tw.mn{display:none}
+.map .rn{position:absolute;left:50%;top:3%;transform:translateX(-50%);font:400 clamp(13px,4.2cqi,24px)/1 "Saira Stencil One",Impact,sans-serif;color:#2b2a1f;text-shadow:0 0 4px #efe9d8,0 0 4px #efe9d8;white-space:nowrap;pointer-events:none}
+.map svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pin{position:absolute;transform:translate(-50%,-100%);pointer-events:none;display:grid;justify-items:center}
+.pin b{background:var(--acc);color:#1b0d03;font:700 12px/1 var(--hd);padding:4px 7px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,.35)}
+.pin i{width:0;height:0;border:6px solid transparent;border-top-color:var(--acc);border-bottom:0}
+.pin.d b{background:#2f7d9e;color:#fff}.pin.d i{border-top-color:#2f7d9e}
+.map.pick{cursor:crosshair}
+button.map{padding:0;border:0;display:block;cursor:zoom-in}
+.mapt{font-size:14px;margin:4px 0 0}.mapt b{color:var(--ink)}
+.mtools{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.mtools button{min-height:40px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:transparent;font-family:var(--hd);font-weight:600}
+.mtools button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hint{margin:6px 0 0;font-size:14px;color:var(--mute)}
+.apo{display:grid;gap:4px}.apo h4{margin:2px 0 0;font:700 15px/1.2 var(--hd)}
+.arow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:4px 4px 4px 8px;border-radius:6px;background:color-mix(in srgb,var(--c) 8%,transparent);font-size:14px}
+.arow span{color:var(--mute)}.arow span b{color:var(--ink);margin-right:6px}
+.arow.ok span b::after{content:" ✓";color:var(--ok)}
+.mini{min-height:36px;padding:4px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);font:600 14px var(--hd)}
+.mini.on{background:var(--acc);border-color:var(--acc);color:#1b0d03}
 @container (max-width:780px){.week{grid-template-columns:minmax(0,1fr)}.day{min-height:0}}
 main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:static;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
 </style>
@@ -238,10 +262,10 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
  <form id="frm" method="dialog">
   <h2 id="ftit">Nueva actividad</h2>
   <div class="fg">
-   <label class="f w">Plantilla<select id="f-plant"></select></label>
+   <label class="f">Categoría<select id="f-tipo"></select></label>
+   <label class="f">Actividad<select id="f-plant"></select></label>
    <label class="f w">Título<input id="f-titulo" required maxlength="70" placeholder="Ej. Tren de suministros al frente"></label>
-   <label class="f">Tipo<select id="f-tipo"></select></label>
-   <label class="f">Región<select id="f-region"></select></label>
+   <label class="f w">Región<select id="f-region"></select></label>
    <label class="f">Cuándo<input id="f-cuando" type="datetime-local"></label>
    <label class="f">Duración<select id="f-dur"><option value="30">30 min</option><option value="60">1 h</option><option value="90">1 h 30</option><option value="120">2 h</option><option value="180">3 h</option></select></label>
    <label class="f">Mínimo de personas<input id="f-min" type="number" min="1" max="60" value="3"></label>
@@ -250,6 +274,9 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
    <label class="f">Avisar a<select id="f-avisar"><option>@Regimiento</option><option>@Logística</option><option>@Constructores</option><option>@Reclutas</option><option>@Partisanos</option><option>Sin mención</option></select></label>
    <div class="w ck"><label><input type="checkbox" id="f-ahora">Empieza ahora mismo</label><label><input type="checkbox" id="f-r30" checked>Recordar 30 min antes</label><label><input type="checkbox" id="f-rep" checked>Repetir aviso cada hora si falta gente</label></div>
    <label class="f w">Qué hace falta<textarea id="f-nota" rows="3" maxlength="300" placeholder="Material, vehículos, punto de encuentro…"></textarea></label>
+   <div class="w" id="f-mapbox"><div class="mtools"><button type="button" data-mm="e" aria-pressed="true">Punto de encuentro</button><button type="button" data-mm="d" aria-pressed="false">Destino (viajes)</button><button type="button" data-mm="x">Quitar puntos</button></div><div id="f-map"></div><p class="hint" id="f-maptxt"></p><input type="hidden" id="f-mapa"></div>
+   <label class="f">Vehículos (uno por línea con cuántos)<textarea id="f-veh" rows="3" placeholder="Camión 2&#10;Tanque ligero 1"></textarea></label>
+   <label class="f">Material (uno por línea con cantidad)<textarea id="f-mat" rows="3" placeholder="Hormigón 50&#10;Bmats 300"></textarea></label>
    <label class="f w">Puestos (opcional, uno por línea con cuántos hacen falta)<textarea id="f-puestos" rows="3" placeholder="Maquinista 1&#10;Cargador 3"></textarea></label>
    <label class="f" id="l-cada">Repetir<select id="f-cada"><option value="">No se repite</option><option value="dia">Cada día</option><option value="semana">Cada semana</option></select></label>
    <label class="f" id="l-veces">Cuántas veces<input id="f-veces" type="number" min="2" max="12" value="4"></label>
@@ -261,6 +288,7 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
 <dialog id="info"><div class="body" id="infob"></div></dialog>
 <div id="toast" role="status"></div>
 <script src="config.js"></script>
+<script src="actividades.js"></script>
 
 <script src="app.js"></script>
 </body>

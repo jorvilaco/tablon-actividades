@@ -154,6 +154,10 @@ function messageFor(env, a, { ping = false } = {}) {
         { name: 'Gente', value: `${n} de ${a.min} mín.${a.max ? ` · máx. ${a.max}` : ''}`, inline: true },
         { name: 'Voz', value: a.voz || '—', inline: true },
         { name: 'Tipo', value: tn, inline: true },
+        ...(a.mapa.e ? [{ name: 'Punto de encuentro', value: `${a.mapa.e.t ? 'Cerca de ' + a.mapa.e.t : 'Marcado en el mapa'} (${a.region || '—'})`, inline: true }] : []),
+        ...(a.mapa.d ? [{ name: 'Destino', value: a.mapa.d.t ? 'Cerca de ' + a.mapa.d.t : 'Marcado en el mapa', inline: true }] : []),
+        ...(a.aportes.some(q => q.k === 'veh') ? [{ name: 'Vehículos', value: a.aportes.filter(q => q.k === 'veh').map(q => { const w = a.lleva.filter(c => c.i === 'veh|' + q.n); return `${q.n} ${w.length}/${q.c}${w.length ? ' (' + w.map(c => c.name).join(', ') + ')' : ''}`; }).join('\n').slice(0, 1000) }] : []),
+        ...(a.aportes.some(q => q.k === 'mat') ? [{ name: 'Material', value: a.aportes.filter(q => q.k === 'mat').map(q => { const w = a.lleva.find(c => c.i === 'mat|' + q.n); return `${q.n} ×${q.c}: ${w ? 'lo lleva ' + w.name : 'falta'}`; }).join('\n').slice(0, 1000) }] : []),
         ...(a.puestos.length ? [{ name: 'Puestos', value: a.puestos.map(q => `${q.n}: ${a.gp.filter(x => x === q.n).length}/${q.c}`).join(' · ').slice(0, 1000) }] : []),
         { name: 'Apuntados', value: n ? a.ids.map((id, i) => `<@${id}>${a.gp[i] ? ` (${a.gp[i]})` : ''}`).join(', ').slice(0, 1000) : 'nadie aún' },
       ],
@@ -201,6 +205,9 @@ async function getActivities(env, where, binds) {
   const { results: ss } = await env.DB.prepare(
     `SELECT s.activity_id, s.puesto, u.id, u.name FROM signups s JOIN users u ON u.id=s.user_id WHERE s.activity_id IN (${ids.map(() => '?').join(',')}) ORDER BY s.created`
   ).bind(...ids).all();
+  const { results: cl } = await env.DB.prepare(
+    `SELECT c.activity_id, c.item, u.id, u.name FROM claims c JOIN users u ON u.id=c.user_id WHERE c.activity_id IN (${ids.map(() => '?').join(',')}) ORDER BY c.created`
+  ).bind(...ids).all();
   const avis = {};
   for (const a of acts) if (!(a.avisar in avis)) avis[a.avisar] = await mentionId(env, a.avisar);
   return acts.map(a => {
@@ -211,6 +218,8 @@ async function getActivities(env, where, binds) {
       por: a.por || '—', porId: a.creator_id, rango: a.rango || '', rtitulo: a.rtitle || '',
       gente: mine.map(s => s.name), ids: mine.map(s => s.id), gp: mine.map(s => s.puesto || ''),
       puestos: parse(a.puestos, []), serie: a.serie || '', cada: a.cada || '',
+      mapa: parse(a.mapa, {}), aportes: parse(a.aportes, []),
+      lleva: cl.filter(c => c.activity_id === a.id).map(c => ({ i: c.item, id: c.id, name: c.name })),
       _men: avis[a.avisar], msg_id: a.msg_id, min_sent: a.min_sent, r30_sent: a.r30_sent, last_rep: a.last_rep, closed: a.closed,
     };
   });
@@ -237,7 +246,16 @@ async function fields(env, user, body, old) {
   const seen = new Set();
   const puestos = (Array.isArray(body.puestos) ? body.puestos : []).map(q => ({ n: str(q && q.n, 24), c: Math.min(30, Math.max(1, Math.floor(Number(q && q.c) || 1))) }))
     .filter(q => q.n && !seen.has(q.n) && seen.add(q.n)).slice(0, 8);
+  const pt = v => v && Number.isFinite(+v.x) && Number.isFinite(+v.y)
+    ? { x: Math.min(1, Math.max(0, +v.x)), y: Math.min(1, Math.max(0, +v.y)), t: str(v.t, 40) } : null;
+  const mapa = {};
+  if (body.mapa) { const e = pt(body.mapa.e), d = pt(body.mapa.d); if (e) mapa.e = e; if (d) mapa.d = d; }
+  const seen2 = new Set();
+  const aportes = (Array.isArray(body.aportes) ? body.aportes : []).map(q => ({
+    k: q && q.k === 'veh' ? 'veh' : 'mat', n: str(q && q.n, 30), c: Math.min(9999, Math.max(1, Math.floor(Number(q && q.c) || 1))),
+  })).filter(q => q.n && !seen2.has(q.k + '|' + q.n) && seen2.add(q.k + '|' + q.n)).slice(0, 16);
   return {
+    mapa, aportes,
     tipo, titulo, t, dur: DURS.includes(Number(body.dur)) ? Number(body.dur) : 60, min, max,
     region: str(body.region, 40), voz: str(body.voz, 30), avisar: str(body.avisar, 30), nota: str(body.nota, 300),
     r30: body.r30 ? 1 : 0, rep: body.rep ? 1 : 0, puestos,
@@ -398,10 +416,10 @@ async function route(req, env, ctx) {
     const ids = ts.map(() => rand(6));
     await env.DB.batch(ts.flatMap((t, i) => [
       env.DB.prepare(
-        `INSERT INTO activities (id,tipo,titulo,t,dur,region,min,max,voz,avisar,nota,r30,rep,creator_id,created,last_rep,min_sent,puestos,serie,cada)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18,?19)`
+        `INSERT INTO activities (id,tipo,titulo,t,dur,region,min,max,voz,avisar,nota,r30,rep,creator_id,created,last_rep,min_sent,puestos,serie,cada,mapa,aportes)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18,?19,?20,?21)`
       ).bind(ids[i], f.tipo, f.titulo, t, f.dur, f.region, f.min, f.max, f.voz, f.avisar, f.nota, f.r30, f.rep, user.id, now,
-        f.min <= 1 ? 1 : 0, JSON.stringify(f.puestos), serie, serie ? cada : ''),
+        f.min <= 1 ? 1 : 0, JSON.stringify(f.puestos), serie, serie ? cada : '', JSON.stringify(f.mapa), JSON.stringify(f.aportes)),
       env.DB.prepare('INSERT INTO signups (activity_id,user_id,created) VALUES (?1,?2,?3)').bind(ids[i], user.id, now),
     ]));
     const list = await getActivities(env, `a.id IN (${ids.map(() => '?').join(',')})`, ids);
@@ -418,12 +436,34 @@ async function route(req, env, ctx) {
     const names = f.puestos.map(q => q.n);
     await env.DB.batch([
       env.DB.prepare(
-        `UPDATE activities SET tipo=?2,titulo=?3,t=?4,dur=?5,region=?6,min=?7,max=?8,voz=?9,avisar=?10,nota=?11,r30=?12,rep=?13,puestos=?14,
+        `UPDATE activities SET tipo=?2,titulo=?3,t=?4,dur=?5,region=?6,min=?7,max=?8,voz=?9,avisar=?10,nota=?11,r30=?12,rep=?13,puestos=?14,mapa=?15,aportes=?16,
          r30_sent=CASE WHEN t=?4 THEN r30_sent ELSE 0 END, closed=0 WHERE id=?1`
-      ).bind(a.id, f.tipo, f.titulo, f.t, f.dur, f.region, f.min, f.max, f.voz, f.avisar, f.nota, f.r30, f.rep, JSON.stringify(f.puestos)),
+      ).bind(a.id, f.tipo, f.titulo, f.t, f.dur, f.region, f.min, f.max, f.voz, f.avisar, f.nota, f.r30, f.rep, JSON.stringify(f.puestos),
+        JSON.stringify(f.mapa), JSON.stringify(f.aportes)),
+      env.DB.prepare(`DELETE FROM claims WHERE activity_id=?1 AND item NOT IN (SELECT value FROM json_each(?2))`)
+        .bind(a.id, JSON.stringify(f.aportes.map(q => q.k + '|' + q.n))),
       env.DB.prepare(`UPDATE signups SET puesto='' WHERE activity_id=?1 AND puesto<>'' AND puesto NOT IN (SELECT value FROM json_each(?2))`)
         .bind(a.id, JSON.stringify(names)),
     ]);
+    const b = await getActivity(env, a.id);
+    ctx.waitUntil(refreshMessage(env, b));
+    return json(env, { actividad: pub(b) });
+  }
+  if ((mm = p.match(/^\/api\/actividades\/([a-f0-9]+)\/aporte$/)) && m === 'POST') {
+    const a = await getActivity(env, mm[1]);
+    if (!a || a.cancelled) fail(404, 'Esa actividad ya no existe.');
+    if (Date.now() > a.t + a.dur * MIN) fail(409, 'Esa actividad ya ha terminado.');
+    const item = String(body.item || '');
+    const q = a.aportes.find(x => x.k + '|' + x.n === item);
+    if (!q) fail(400, 'Eso ya no está en la lista.');
+    const tengo = a.lleva.some(c => c.i === item && c.id === user.id);
+    if (tengo) {
+      await env.DB.prepare('DELETE FROM claims WHERE activity_id=?1 AND item=?2 AND user_id=?3').bind(a.id, item, user.id).run();
+    } else {
+      const n = a.lleva.filter(c => c.i === item).length;
+      if (n >= (q.k === 'veh' ? q.c : 1)) fail(409, q.k === 'veh' ? `Ya están cubiertos todos los ${q.n}.` : `${q.n} ya lo lleva otra persona.`);
+      await env.DB.prepare('INSERT OR IGNORE INTO claims (activity_id,item,user_id,created) VALUES (?1,?2,?3,?4)').bind(a.id, item, user.id, Date.now()).run();
+    }
     const b = await getActivity(env, a.id);
     ctx.waitUntil(refreshMessage(env, b));
     return json(env, { actividad: pub(b) });
