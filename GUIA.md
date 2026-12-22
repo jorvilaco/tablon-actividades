@@ -115,6 +115,12 @@ Lo que se guarda ahí manda sobre los valores de `worker/wrangler.toml`, que sol
 
 **Modo pruebas:** mientras está activado, el bot solo publica en el canal `CHANNEL_ID` de `wrangler.toml` y no menciona a ningún rol, aunque en Ajustes ponga otra cosa. Solo lo quita quien lleva la web, en Ajustes.
 
+## Propaganda
+
+`https://1erbh.com/propaganda` (`propaganda.html` y `propaganda.js`) es un blog con etiquetas que lee cualquiera sin entrar. Publican los oficiales y el mando con su cuenta de Discord; el nivel se cambia en Ajustes → «Qué puede hacer cada nivel». Cada uno edita y borra lo suyo, y el mando todo.
+
+Los vídeos no se guardan aquí: se pega el enlace de YouTube, Twitch (clip o vídeo), Streamable o TikTok. Solo se incrustan esos sitios (`leerVideo` en `worker/src/index.js` y `SITIO` en `propaganda.js`).
+
 ## Quién lleva la web
 
 Quien tiene `admin = 1` en la tabla `users` ve en la cabecera el selector «Ver como». De normal usa la web con su rango de Discord y nada más; con «Administrador (todo)» tiene todos los permisos y puede quitar el modo pruebas, y con los demás ve la web como la vería cada nivel o un visitante. Se pone a mano, con el ID de Discord de la persona:

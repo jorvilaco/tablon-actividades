@@ -32,6 +32,8 @@ try{token=localStorage.getItem(TK)||''}catch(e){}
  const h=new URLSearchParams(location.hash.slice(1)),le=h.get('login_error');
  if(h.get('session')){token=h.get('session');try{localStorage.setItem(TK,token)}catch(e){}}
  if(h.has('session')||le)history.replaceState(null,'',location.pathname+location.search);
+ // Quien entró desde la página de propaganda vuelve a ella
+ try{if(sessionStorage.getItem('tablon-volver')){sessionStorage.removeItem('tablon-volver');if(h.get('session'))location.replace('/propaganda')}}catch(e){}
  if(le)setTimeout(()=>toast(LERR[le]||'No se ha podido entrar con Discord.'),300);
 }
 
@@ -273,7 +275,7 @@ const AJS={
   return `<p class="hint">Cada nivel lo dan uno o varios roles de Discord. Si alguien tiene varios, cuenta el más alto. ${esc(RN.mando)} es quien puede entrar en estos ajustes.</p>`+[...RO].reverse().map(k=>`<div class="niv"><label class="f">Nombre en la web<input data-nom="${k}" maxlength="20" value="${esc(AR.nombres[k])}"></label><div><div class="rols">${AR.roles[k].map(id=>`<button type="button" data-rq="${esc(id)}" aria-label="Quitar ${esc(nom(id))}">${esc(nom(id))}</button>`).join('')||'<span class="hint">Ningún rol</span>'}</div><select data-ra="${k}" aria-label="Añadir un rol a ${esc(AR.nombres[k])}"><option value="">Añadir un rol…</option>${AJ.roles.filter(r=>!usados.has(r.id)).map(r=>opt(r.id,r.name)).join('')}</select></div></div>`).join('')+`<label class="f">Quien no tenga ninguno de esos roles entra como<select data-c="defecto">${['recluta','soldado'].map(k=>opt(k,AR.nombres[k],AR.defecto)).join('')}</select></label>`}],
  niveles:['Qué puede hacer cada nivel',()=>{
   const s=(k,t)=>`<label class="f">${t}<select data-c="${k}">${['soldado','oficial','mando'].map(r=>opt(r,r==='mando'?'Solo '+RN[r]:`${RN[r]} y superiores`,AJ.niveles[k])).join('')}</select></label>`;
-  return `<p class="hint">Marca qué tipos de actividad puede crear cada nivel. Esta tabla se guarda sola.</p><div class="tcaja"><table id="perms2"></table></div><div class="fg">${s('editar','Editar o cancelar actividades de otros')}${s('mensajes','Escribir mensajes con el bot')}</div>`}],
+  return `<p class="hint">Marca qué tipos de actividad puede crear cada nivel. Esta tabla se guarda sola.</p><div class="tcaja"><table id="perms2"></table></div><div class="fg">${s('editar','Editar o cancelar actividades de otros')}${s('mensajes','Escribir mensajes con el bot')}${s('propaganda','Publicar propaganda')}</div>`}],
  canales:['Canales de Discord',()=>{
   if(!AJ.canales)return SINDC;
   const s=(k,t,v)=>`<label class="f">${t}<select data-c="${k}">${opt('',v,AJ.canal[k]||'')}${canOpt(AJ.canales,AJ.canal[k])}</select></label>`;

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<script>if(location.hostname==='www.1erbh.com'||(location.hostname==='1erbh.com'&&location.protocol==='http:'))location.replace('https://1erbh.com'+location.pathname+location.search)</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propaganda · 1erBH</title>
+<meta name="description" content="Vídeos y noticias del Primer Batallón Hispanohablante, regimiento de Foxhole.">
+<meta property="og:title" content="Propaganda del 1erBH"><meta property="og:description" content="Vídeos y noticias del Primer Batallón Hispanohablante, regimiento de Foxhole."><meta property="og:image" content="https://1erbh.com/img/portada.jpg"><meta property="og:url" content="https://1erbh.com/propaganda"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="img/favicon.png"><link rel="apple-touch-icon" href="img/icono.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Semi+Condensed:wght@500;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e6e4de,#0e131c);--card:light-dark(#ffffff,#18202e);--ink:light-dark(#141b28,#e9edf4);--mute:light-dark(#545d6d,#9fabbf);--line:light-dark(#cbc9c2,#2f3b50);--acc:light-dark(#c23a2b,#d9503f);--oro:#f0b04d;--hd:"Saira Semi Condensed",Arial Narrow,sans-serif;--st:"Saira Stencil One",Impact,sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column}
+.band{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1160px;margin:0 auto;width:100%}
+h1,h2,h3{font-family:var(--hd);line-height:1.08;margin:0;text-wrap:balance}
+button,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 17px/1.2 var(--hd);text-decoration:none}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.ghost{background:transparent;border-color:#7d95bb;color:#eef2f8}
+.btn.dc{background:#5865f2;border-color:#5865f2;color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.mini{min-height:36px;padding:4px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;font:600 14px var(--hd)}
+
+.top{background:#17273a url(img/rayos.webp) center top/cover no-repeat;color:#eef2f8;border-bottom:5px solid var(--oro);padding-block:18px clamp(26px,4vw,46px)}
+.nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:clamp(20px,3.5vw,40px)}
+.nav>a{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none;font:700 18px/1.15 var(--hd)}
+.nav>a img{width:54px;height:auto}
+.nav div{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.top h1{font:400 clamp(46px,9.5vw,104px)/.95 var(--st);color:var(--oro)}
+.top h1+p{margin:12px 0 0;font-size:clamp(17px,2vw,20px);max-width:46ch;color:#d3ddea}
+
+main{padding-block:clamp(24px,3.5vw,44px);flex:1}
+.cols{display:grid;gap:26px;grid-template-columns:minmax(0,1fr)}
+#tags{display:flex;flex-wrap:wrap;gap:6px}
+#tags h2{width:100%;font-size:19px;margin-bottom:4px}
+#tags button,.tg button{min-height:38px;padding:4px 13px;border-radius:99px;border:1px solid var(--line);background:var(--card);font:500 15px var(--hd)}
+#tags button small{opacity:.7;margin-left:5px;font-size:13px}
+#tags button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(min-width:980px){.cols{grid-template-columns:minmax(0,1fr) 250px;gap:44px}.cols aside{order:2;position:sticky;top:20px;align-self:start}}
+@media(max-width:979px){#tags h2{display:none}}
+
+.post{padding-bottom:clamp(28px,4vw,46px);margin-bottom:clamp(28px,4vw,46px);border-bottom:1px solid var(--line)}
+.post:last-of-type{border-bottom:0;margin-bottom:0}
+.post h2{font-size:clamp(26px,3.6vw,38px);margin:18px 0 6px;overflow-wrap:anywhere}
+.post h2 a{color:inherit;text-decoration:none}.post h2 a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.post.solo-txt h2{margin-top:0}
+.meta{color:var(--mute);font-size:15px;margin:0}.meta b{color:var(--ink);font-weight:600}
+.txt{white-space:pre-line;overflow-wrap:anywhere;margin:14px 0 0;max-width:68ch;font-size:17px}
+.txt a{color:inherit;text-underline-offset:3px}
+.tg{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}.tg button{min-height:34px;background:transparent;color:var(--mute)}.tg button::before{content:"#"}
+.pie{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.vid{position:relative;aspect-ratio:16/9;width:100%;border-radius:12px;overflow:hidden;background:#13202f url(img/rayos.webp) center/cover}
+.vid.v{aspect-ratio:9/16;width:min(100%,360px)}
+.vid iframe,.vid>button,.vid img{position:absolute;inset:0;width:100%;height:100%;border:0}
+.vid>button{padding:0;background:none;color:#eef2f8;display:grid;place-items:center}
+.vid img{object-fit:cover}
+.vid .pl{position:relative;width:84px;height:84px;border-radius:50%;background:var(--acc);display:grid;place-items:center;border:4px solid #fff}
+.vid .pl::before{content:"";margin-left:7px;border-left:26px solid #fff;border-block:16px solid transparent}
+.vid button:hover .pl{background:#a82f22}
+.vid .si{position:absolute;left:12px;bottom:12px;background:rgba(12,22,40,.85);padding:4px 11px;border-radius:6px;font:500 14px var(--hd)}
+.vid button:focus-visible{outline-offset:-4px}
+.empty{padding:40px 24px;border:2px dashed var(--line);border-radius:12px;text-align:center;color:var(--mute)}
+.empty h2{color:var(--ink);font-size:26px;margin-bottom:6px}.empty p{margin:0 0 16px}.empty p:last-child{margin:0}
+
+dialog{border:0;border-radius:14px;padding:0;width:min(640px,calc(100vw - 24px));background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(10,12,16,.65)}
+#frm{display:grid;gap:16px;padding:22px}
+#frm h2{font-size:28px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+label input,label textarea{font-weight:400;padding:9px 10px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);width:100%}
+textarea{resize:vertical}
+.hint{margin:0;font-size:14px;color:var(--mute);font-weight:400}
+.sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:-8px}.sug button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.err{margin:0;color:light-dark(#9c2b1e,#ff9c8e);font-weight:600;font-size:15px}
+.fa{display:flex;justify-content:flex-end;gap:8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;max-width:calc(100vw - 32px);font-size:15px;opacity:0;pointer-events:none;transition:opacity .25s}
+#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+footer{padding-block:20px;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap">
+  <div class="nav">
+   <a href="./"><img src="img/logo.webp" width="150" height="160" alt=""><span>Primer Batallón<br>Hispanohablante</span></a>
+   <div id="cuenta"></div>
+  </div>
+  <h1>Propaganda</h1>
+  <p>Vídeos y noticias del batallón, contados desde nuestro lado de la trinchera.</p>
+ </div>
+</header>
+<main class="band">
+ <div class="wrap cols">
+  <aside><div id="tags" role="group" aria-label="Filtrar por etiqueta"></div></aside>
+  <section id="lista" aria-label="Publicaciones"><div class="empty">Cargando…</div></section>
+ </div>
+</main>
+<footer class="band"><div class="wrap">Web del Primer Batallón Hispanohablante. Hecha por el regimiento, sin relación con Siege Camp, los creadores de Foxhole.</div></footer>
+<dialog id="dlg" aria-labelledby="f-h"><form id="frm">
+ <h2 id="f-h">Publicar</h2>
+ <label>Título<input id="f-tit" maxlength="100" required placeholder="Ej. Asalto nocturno a Westgate"></label>
+ <label>Enlace del vídeo<input id="f-vid" inputmode="url" maxlength="500" autocomplete="off" placeholder="https://youtu.be/…"><span class="hint">YouTube, Twitch (clip o vídeo), Streamable o TikTok. Súbelo allí y pega aquí el enlace.</span></label>
+ <label>Texto (opcional si hay vídeo)<textarea id="f-txt" rows="5" maxlength="4000"></textarea></label>
+ <label>Etiquetas, separadas por comas (hasta 6)<input id="f-tag" maxlength="200" autocomplete="off" placeholder="batallas, partisanos"></label>
+ <div class="sug" id="f-sug" role="group" aria-label="Etiquetas sugeridas"></div>
+ <p class="hint">Lo ve cualquiera, también el enemigo, y sale firmado con tu nombre de Discord.</p>
+ <p class="err" id="f-err" role="alert" hidden></p>
+ <div class="fa"><button type="button" class="btn" id="f-no">Cancelar</button><button class="btn pri" id="f-ok">Publicar</button></div>
+</form></dialog>
+<div id="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="propaganda.js"></script>
+</body>
+</html>

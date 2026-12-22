@@ -62,7 +62,7 @@ async function withConfig(env) {
     rangos: a.rangos?.roles || parse(env.RANGOS, {}),
     defecto: a.rangos?.defecto || env.RANGO_POR_DEFECTO || 'recluta',
     nombres: { recluta: 'Recluta', soldado: 'Tropa', oficial: 'Oficiales', mando: 'Mando', ...parse(env.NOMBRES_RANGO, {}), ...a.rangos?.nombres },
-    niveles: { editar: 'oficial', mensajes: 'mando', ...a.niveles },
+    niveles: { editar: 'oficial', mensajes: 'mando', propaganda: 'oficial', ...a.niveles },
     canales: a.canales || {},
     menciones: a.menciones || Object.entries(parse(env.MENCIONES, {})).map(([n, r]) => ({ n, r })),
     avisos: { antes: 30, cada: 1, ...a.avisos },
@@ -76,6 +76,7 @@ const nivel = (user, min) => RANKS.indexOf(user.rank) >= RANKS.indexOf(min);
 const esJefe = user => user.rank === 'mando' || !!user.admin;
 const puedeEditar = (env, user) => nivel(user, env.cfg.niveles.editar);
 const puedeEscribir = (env, user) => esJefe(user) || nivel(user, env.cfg.niveles.mensajes);
+const puedePublicar = (env, user) => esJefe(user) || nivel(user, env.cfg.niveles.propaganda);
 const canalDe = (env, tipo) => env.cfg.pruebas ? env.CHANNEL_ID : env.cfg.canales[tipo] || env.cfg.canales.general || env.CHANNEL_ID;
 const txtAntes = m => m === 60 ? '1 h' : m + ' min';
 const txtCada = h => h === 1 ? 'cada hora' : `cada ${h} horas`;
@@ -503,6 +504,12 @@ async function route(req, env, ctx) {
   // Lo único que se puede leer sin entrar: los textos de la portada
   if (p === '/api/portada' && m === 'GET') return json(env, { portada: env.cfg.portada });
 
+  // La propaganda la lee cualquiera; si hay sesión, se dice además qué puede tocar
+  if (p === '/api/propaganda' && m === 'GET') {
+    const u = req.headers.get('authorization') ? await auth(req, env).catch(e => { if (e instanceof Http) return null; throw e; }) : null;
+    return json(env, await propaganda(env, u));
+  }
+
   if (!p.startsWith('/api/')) return json(env, { error: 'No encontrado' }, 404);
   const user = await auth(req, env);
   const body = m === 'POST' || m === 'PUT' ? await req.json().catch(() => ({})) : {};
@@ -660,6 +667,25 @@ async function route(req, env, ctx) {
     } else return json(env, { error: 'No encontrado' }, 404);
     return json(env, await sugerencias(env, user));
   }
+  if (p === '/api/propaganda' && m === 'POST') {
+    if (!puedePublicar(env, user)) fail(403, 'Tu rango no puede publicar propaganda.');
+    const f = publicacion(body);
+    const hoy = await env.DB.prepare('SELECT COUNT(*) AS n FROM publicaciones WHERE user_id=?1 AND t>?2').bind(user.id, Date.now() - DAY).first();
+    if (hoy.n >= 20) fail(429, 'Como mucho veinte publicaciones al día.');
+    await env.DB.prepare('INSERT INTO publicaciones (id,user_id,t,titulo,texto,video,tags) VALUES (?1,?2,?3,?4,?5,?6,?7)')
+      .bind(rand(6), user.id, Date.now(), f.titulo, f.texto, f.video, f.tags).run();
+    return json(env, await propaganda(env, user), 201);
+  }
+  if ((mm = p.match(/^\/api\/propaganda\/([a-f0-9]+)$/)) && (m === 'PUT' || m === 'DELETE')) {
+    const x = await env.DB.prepare('SELECT * FROM publicaciones WHERE id=?1').bind(mm[1]).first();
+    if (!x) fail(404, 'Esa publicación ya no existe.');
+    if (!tocaPublicacion(env, user, x)) fail(403, 'Solo quien la publicó o el mando puede cambiarla.');
+    if (m === 'PUT') {
+      const f = publicacion(body);
+      await env.DB.prepare('UPDATE publicaciones SET titulo=?2, texto=?3, video=?4, tags=?5 WHERE id=?1').bind(x.id, f.titulo, f.texto, f.video, f.tags).run();
+    } else await env.DB.prepare('DELETE FROM publicaciones WHERE id=?1').bind(x.id).run();
+    return json(env, await propaganda(env, user));
+  }
   if (p === '/api/estadisticas' && m === 'GET') {
     const dias = [7, 30].includes(Number(url.searchParams.get('dias'))) ? Number(url.searchParams.get('dias')) : 0;
     return json(env, await estadisticas(env, dias));
@@ -701,6 +727,52 @@ async function route(req, env, ctx) {
     }
   }
   return json(env, { error: 'No encontrado' }, 404);
+}
+
+// ---------- propaganda ----------
+const tocaPublicacion = (env, user, x) => esJefe(user) || (x.user_id === user.id && puedePublicar(env, user));
+async function propaganda(env, user) {
+  const { results } = await env.DB.prepare(
+    'SELECT p.*, u.name AS por, u.title AS cargo FROM publicaciones p JOIN users u ON u.id=p.user_id ORDER BY p.t DESC LIMIT 300'
+  ).all();
+  return {
+    publicaciones: results.map(x => ({
+      id: x.id, t: x.t, titulo: x.titulo, texto: x.texto, video: parse(x.video, null), tags: parse(x.tags, []), por: x.por, cargo: x.cargo || '',
+      ...(user && tocaPublicacion(env, user, x) ? { mia: true } : {}),
+    })),
+    yo: user ? { name: user.name, publica: puedePublicar(env, user) } : null,
+    nivel: env.cfg.nombres[env.cfg.niveles.propaganda],
+  };
+}
+// Reconoce el enlace y se queda solo con el sitio y el identificador: la web nunca incrusta una dirección cualquiera
+function leerVideo(v) {
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(v) ? v : 'https://' + v); } catch { return null; }
+  const h = u.hostname.toLowerCase().replace(/^(www|m|music)\./, ''), c = u.pathname.split('/').filter(Boolean);
+  const ok = (k, id, re) => re.test(id || '') ? { k, id } : null;
+  const YT = /^[\w-]{11}$/;
+  if (h === 'youtu.be') return ok('youtube', c[0], YT);
+  if (h === 'youtube.com' || h === 'youtube-nocookie.com') {
+    if (c[0] === 'shorts') return ok('short', c[1], YT);
+    return ok('youtube', ['live', 'embed', 'v'].includes(c[0]) ? c[1] : u.searchParams.get('v'), YT);
+  }
+  if (h === 'clips.twitch.tv') return ok('clip', c[0], /^[\w-]{4,100}$/);
+  if (h === 'twitch.tv') return c[1] === 'clip' ? ok('clip', c[2], /^[\w-]{4,100}$/) : c[0] === 'videos' ? ok('twitch', c[1], /^\d{5,15}$/) : null;
+  if (h === 'streamable.com') return ok('streamable', c[0] === 'e' ? c[1] : c[0], /^[a-z0-9]{4,12}$/i);
+  if (h === 'tiktok.com') return c[1] === 'video' ? ok('tiktok', c[2], /^\d{10,25}$/) : null;
+  return null;
+}
+function publicacion(b) {
+  const titulo = str(b.titulo, 100), texto = str(b.texto, 4000), enlace = str(b.video, 500);
+  if (!titulo) fail(400, 'Falta el título.');
+  const video = enlace ? leerVideo(enlace) : null;
+  if (!video && /\b(v[mt]\.tiktok\.com|tiktok\.com\/t\/)/i.test(enlace)) fail(400, 'Ese enlace de TikTok es de los cortos. Ábrelo en el navegador y copia la dirección larga, la que lleva /video/ y un número.');
+  if (enlace && !video) fail(400, 'No reconozco ese enlace de vídeo. Copia el enlace del vídeo en YouTube, Twitch (clip o vídeo), Streamable o TikTok.');
+  if (!video && !texto) fail(400, 'Pon un vídeo o escribe algo.');
+  const vistos = new Set();
+  const tags = (Array.isArray(b.tags) ? b.tags : []).map(x => str(x, 40).replace(/[#,]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 24).trim())
+    .filter(x => x && !vistos.has(norm(x) || x) && vistos.add(norm(x) || x)).slice(0, 6);
+  return { titulo, texto, video: video ? JSON.stringify(video) : '', tags: JSON.stringify(tags) };
 }
 
 // ---------- mensajes libres del bot ----------
@@ -767,7 +839,7 @@ async function validar(env, user, k, b) {
   }
   if (k === 'niveles') {
     const de = (v, d) => ['soldado', 'oficial', 'mando'].includes(v) ? v : d;
-    return { editar: de(b.editar, 'oficial'), mensajes: de(b.mensajes, 'mando') };
+    return { editar: de(b.editar, 'oficial'), mensajes: de(b.mensajes, 'mando'), propaganda: de(b.propaganda, 'oficial') };
   }
   if (k === 'canales') {
     const l = (await channelList(env)) || fail(502, 'Discord no contesta. Prueba otra vez en un minuto.');
