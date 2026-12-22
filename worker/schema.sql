@@ -48,7 +48,9 @@ CREATE TABLE IF NOT EXISTS activities (
   cada TEXT NOT NULL DEFAULT '',      -- dia | semana
   mapa TEXT NOT NULL DEFAULT '',      -- JSON {e:{x,y,t}, d:{x,y,t}} encuentro y destino (0..1)
   aportes TEXT NOT NULL DEFAULT '',   -- JSON [{k:'veh'|'mat', n, c}]
-  dir TEXT NOT NULL DEFAULT ''        -- JSON [comandante, subcomandante, subcomandante]
+  dir TEXT NOT NULL DEFAULT '',       -- JSON [comandante, subcomandante, subcomandante]
+  canal TEXT NOT NULL DEFAULT '',     -- canal donde se publicó el aviso ('' = CHANNEL_ID)
+  texto TEXT NOT NULL DEFAULT ''      -- texto propio del aviso en lugar de la ficha
 );
 CREATE INDEX IF NOT EXISTS activities_t ON activities (t);
 
@@ -107,4 +109,22 @@ CREATE TABLE IF NOT EXISTS votos (
   sugerencia_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
   PRIMARY KEY (sugerencia_id, user_id)
+);
+
+-- Ajustes que cambian los altos cargos desde la web (lo que no esté aquí sale de wrangler.toml)
+CREATE TABLE IF NOT EXISTS ajustes (
+  k TEXT PRIMARY KEY,                 -- rangos | niveles | canales | menciones | avisos | portada | pruebas
+  v TEXT NOT NULL,                    -- JSON
+  user_id TEXT NOT NULL,              -- quién lo cambió por última vez
+  t INTEGER NOT NULL
+);
+-- Mensajes libres escritos desde la web y publicados por el bot
+CREATE TABLE IF NOT EXISTS mensajes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  t INTEGER NOT NULL,
+  canal TEXT NOT NULL,
+  canal_n TEXT NOT NULL DEFAULT '',
+  msg_id TEXT NOT NULL,
+  texto TEXT NOT NULL
 );

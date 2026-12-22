@@ -75,6 +75,8 @@ ICONOS = {
  'recoleccion': g(caja(38, 118, 58, 40) + caja(104, 118, 58, 40) + caja(71, 74, 58, 40) + f'<path d="M84 74V60Q100 44 116 60V74" fill="none" stroke-width="9"/><path d="M84 74V60Q100 44 116 60V74" fill="none" stroke="{S1}" stroke-width="4"/>'),
  'estadisticas': g(f'<path d="M72 44H128V84L100 100L72 84Z" fill="{S1}"/><path d="M90 46V92M110 46V92" stroke="{C1}" stroke-width="7"/><circle cx="100" cy="130" r="36" fill="{G1}"/><circle cx="100" cy="130" r="27" fill="{G2}" stroke-width="3"/>' + estrella(100, 131, 23, C1)),
  'sugerencias': g(f'<path d="M58 92L128 58V132L58 106Z" fill="{C1}"/><path d="M62 101L126 124" stroke="{C2}" stroke-width="5"/><rect x="38" y="86" width="24" height="26" rx="5" fill="{S1}"/><path d="M66 110L76 142H90L82 116Z" fill="{G1}"/><ellipse cx="128" cy="95" rx="9" ry="38" fill="{S1}"/><path d="M148 74L164 64M150 95H168M148 116L164 126" stroke="{G1}" stroke-width="6"/>'),
+ 'mensajes': g(f'<rect x="44" y="72" width="112" height="74" rx="5" fill="{C1}"/><path d="M46 142L88 108M154 142L112 108" fill="none" stroke="{C2}" stroke-width="4"/><path d="M46 76L100 118L154 76" fill="none"/><circle cx="100" cy="118" r="15" fill="{G1}"/>' + estrella(100, 119, 9, C1)),
+ 'ajustes': g(''.join(f'<rect x="89" y="56" width="22" height="26" rx="3" fill="{S1}" transform="rotate({a} 100 108)"/>' for a in range(0, 360, 45)) + f'<circle cx="100" cy="108" r="36" fill="{S1}"/><circle cx="100" cy="108" r="21" fill="{G1}"/>' + estrella(100, 109, 14, C1)),
  'casco': None,
 }
 

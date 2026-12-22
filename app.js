@@ -79,14 +79,16 @@ async function api(path,method='GET',body){
  if(!r.ok)throw new Error(j.error||'Error '+r.status);
  return j;
 }
-function logoutLocal(){token='';U=null;S.acts=[];try{localStorage.removeItem(TK)}catch(e){};render()}
+function logoutLocal(){token='';U=null;ESPERA=false;MSG=AJ=null;$('men').innerHTML=$('aju').innerHTML='';S.acts=[];try{localStorage.removeItem(TK)}catch(e){};render()}
+let ESPERA=!!token;   // hay sesión guardada y aún no ha contestado el servidor
 async function loadLive(){
+ api('/api/portada').then(r=>{PORT=r.portada||{};if(!U)render()}).catch(()=>{});
  if(!token){render();return}
  try{
   const me=await api('/api/me');
-  U=me.user;S.rol=U.rank;S.perm=me.perms;Object.assign(RN,me.nombres||{});MENC=me.menciones&&me.menciones.length?me.menciones:null;
+  U=me.user;ESPERA=false;S.rol=U.rank;S.perm=me.perms;Object.assign(RN,me.nombres||{});AV=me.avisos||AV;MENC=me.menciones&&me.menciones.length?me.menciones:null;
   await loadList();
- }catch(e){toast(e.message);render()}
+ }catch(e){ESPERA=false;toast(e.message);render()}
 }
 async function loadList(){
  const l=await api('/api/actividades');
@@ -102,7 +104,7 @@ const myIdx=a=>LIVE?(U?(a.ids||[]).indexOf(U.id):-1):a.gente.indexOf('Tú');
 const mine=a=>myIdx(a)>=0;
 const meId=()=>LIVE?U?.id:'Tú';
 const lleva=(a,i)=>a.lleva.filter(c=>c.i===i);
-const boss=a=>LIVE?!!U&&(a.porId===U.id||['oficial','mando'].includes(U.rank)):a.por==='Tú'||S.rol==='oficial'||S.rol==='mando';
+const boss=a=>LIVE?!!U&&(a.porId===U.id||U.editar):a.por==='Tú'||S.rol==='oficial'||S.rol==='mando';
 const isEnd=a=>Date.now()>a.t+a.dur*M;
 const isOn=a=>Date.now()>=a.t&&!isEnd(a);
 const same=(a,b)=>a.toDateString()===b.toDateString();
@@ -132,7 +134,7 @@ const F={ahora:['Ahora',a=>!isEnd(a)&&a.t<=Date.now()+H],hoy:['Hoy',a=>!isEnd(a)
 
 // ---------- recolección y estadísticas ----------
 let REC=null,EST=null,SUG=null,DIAS=30,SF='';
-const BAN={rec:['recoleccion','Recolección','Apunta lo que recoges y dónde lo dejas, para que logística sepa qué hay.'],est:['estadisticas','Estadísticas','Quién mueve el regimiento: actividades, participación y recolección.'],sug:['sugerencias','Sugerencias','Propón mejoras para la web, vota las de otros y mira cómo van.']};
+const BAN={rec:['recoleccion','Recolección','Apunta lo que recoges y dónde lo dejas, para que logística sepa qué hay.'],est:['estadisticas','Estadísticas','Quién mueve el regimiento: actividades, participación y recolección.'],sug:['sugerencias','Sugerencias','Propón mejoras para la web, vota las de otros y mira cómo van.'],men:['mensajes','Mensajes','Escribe en Discord con el nombre del bot.','sugerencias'],aju:['ajustes','Ajustes','Rangos, permisos, canales, menciones y portada. Solo para altos cargos.','estadisticas']};
 const ESTADO={nueva:'Nueva',estudio:'En estudio',marcha:'En marcha',hecha:'Hecha',descartada:'Descartada'};
 const DEST={refineria:'Refinería',facility:'Facility'};
 const num=n=>Number(n).toLocaleString('es-ES');
@@ -141,6 +143,8 @@ async function loadExtra(){
   if(S.vista==='rec')REC=LIVE?await api('/api/recoleccion'):recLocal();
   else if(S.vista==='est'){const d=DIAS,r=LIVE?await api('/api/estadisticas?dias='+d):estLocal();if(d===DIAS)EST=r}
   else if(S.vista==='sug'&&LIVE)SUG=(await api('/api/sugerencias')).sugerencias;
+  else if(S.vista==='men'&&U?.escribir){if(!MSG)MSG=await api('/api/mensajes')}
+  else if(S.vista==='aju'&&U?.jefe){if(!AJ){AJ=await api('/api/ajustes');S.perm=AJ.perms}}
   else return;
   extra();
  }catch(err){toast(err.message)}
@@ -162,12 +166,14 @@ function recForm(){
 }
 function extra(){
  if(S.vista==='sug'){sugList();return}
+ if(S.vista==='men'){msgDraw();return}
+ if(S.vista==='aju'){ajuDraw();return}
  if(S.vista==='rec'){
   recForm();
   if(!REC){$('rlista').innerHTML='<div class="empty">Cargando…</div>';return}
   const m={};for(const r of REC.totales)(m[r.material]=m[r.material]||{refineria:0,facility:0})[r.destino]=r.n;
   const tot=Object.entries(m).map(([k,v])=>[k,v.refineria,v.facility,v.refineria+v.facility]).sort((a,b)=>b[3]-a[3]);
-  const jefe=['oficial','mando'].includes(S.rol),me=meId();
+  const jefe=LIVE?U.editar:['oficial','mando'].includes(S.rol),me=meId();
   $('rlista').innerHTML=!tot.length?'<div class="empty">Nadie ha apuntado nada en los últimos 30 días.</div>':`<div class="tcaja"><h3>Total de los últimos 30 días</h3><table><thead><tr><th>Material</th><th class="num">Refinería</th><th class="num">Facility</th><th class="num">Total</th></tr></thead><tbody>${tot.map(([k,a,b,c])=>`<tr><td>${esc(k)}</td><td class="num">${a?num(a):'—'}</td><td class="num">${b?num(b):'—'}</td><td class="num"><b>${num(c)}</b></td></tr>`).join('')}</tbody></table></div>
   <div class="tcaja"><h3>Lo último</h3><table><thead><tr><th>Quién</th><th class="izq">Qué</th><th class="izq">Dónde</th><th></th></tr></thead><tbody>${REC.ultimas.map(r=>`<tr><td>${esc(r.por)}<small>${new Date(r.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}, ${hm(r.t)}</small></td><td class="izq"><b>${num(r.cantidad)}</b> ${esc(r.material)}</td><td class="izq">${DEST[r.destino]||''}${r.region||r.nota?`<small>${esc([r.region,r.nota].filter(Boolean).join(' · '))}</small>`:''}</td><td>${r.porId===me||jefe?`<button type="button" class="mini" data-rx="${esc(r.id)}">Borrar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
  }else if(S.vista==='est'){
@@ -197,7 +203,7 @@ function sugList(){
  if(!SUG){$('slista').innerHTML='<div class="empty">Cargando…</div>';return}
  const l=SUG.filter(g=>!SF||g.estado===SF).sort((a,b)=>(a.estado==='descartada')-(b.estado==='descartada')||(a.estado==='hecha')-(b.estado==='hecha')||b.votos-a.votos||b.t-a.t);
  const n=k=>SUG.filter(g=>g.estado===k).length;
- $('slista').innerHTML=`<div class="tabs">${[['','Todas',SUG.length],...Object.entries(ESTADO).map(([k,v])=>[k,v,n(k)])].map(([k,v,c])=>`<button type="button" data-sf="${k}" aria-pressed="${SF===k}">${v}<small>${c}</small></button>`).join('')}</div>`+(l.length?l.map(g=>`<article class="sg"><button type="button" class="voto" data-sv="${esc(g.id)}" aria-pressed="${!!g.mio}" aria-label="${g.mio?'Quitar mi voto':'Votar'}"><b>${g.votos}</b>${g.mio?'Votada':'Votar'}</button><div><span class="est-t ${esc(g.estado)}">${ESTADO[g.estado]||''}</span><h3>${esc(g.titulo)}</h3>${g.texto?`<p>${esc(g.texto)}</p>`:''}<div class="meta"><span>${esc(g.por)}</span><span>${new Date(g.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}</span></div>${g.respuesta?`<p class="resp"><b>Respuesta:</b> ${esc(g.respuesta)}</p>`:''}${U&&(U.admin||U.rank==='mando'||g.porId===U.id)?`<div class="acts" style="margin-top:8px">${U.admin?`<button type="button" class="mini" data-se="${esc(g.id)}">Cambiar estado</button>`:''}<button type="button" class="mini" data-sx="${esc(g.id)}">Borrar</button></div>`:''}</div></article>`).join(''):`<div class="empty"><img src="img/casco.svg" alt="">${SF?'No hay ninguna así.':'Todavía no hay sugerencias. La primera puede ser la tuya.'}</div>`);
+ $('slista').innerHTML=`<div class="tabs">${[['','Todas',SUG.length],...Object.entries(ESTADO).map(([k,v])=>[k,v,n(k)])].map(([k,v,c])=>`<button type="button" data-sf="${k}" aria-pressed="${SF===k}">${v}<small>${c}</small></button>`).join('')}</div>`+(l.length?l.map(g=>`<article class="sg"><button type="button" class="voto" data-sv="${esc(g.id)}" aria-pressed="${!!g.mio}" aria-label="${g.mio?'Quitar mi voto':'Votar'}"><b>${g.votos}</b>${g.mio?'Votada':'Votar'}</button><div><span class="est-t ${esc(g.estado)}">${ESTADO[g.estado]||''}</span><h3>${esc(g.titulo)}</h3>${g.texto?`<p>${esc(g.texto)}</p>`:''}<div class="meta"><span>${esc(g.por)}</span><span>${new Date(g.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}</span></div>${g.respuesta?`<p class="resp"><b>Respuesta:</b> ${esc(g.respuesta)}</p>`:''}${U&&(U.jefe||g.porId===U.id)?`<div class="acts" style="margin-top:8px">${U.jefe?`<button type="button" class="mini" data-se="${esc(g.id)}">Cambiar estado</button>`:''}<button type="button" class="mini" data-sx="${esc(g.id)}">Borrar</button></div>`:''}</div></article>`).join(''):`<div class="empty"><img src="img/casco.svg" alt="">${SF?'No hay ninguna así.':'Todavía no hay sugerencias. La primera puede ser la tuya.'}</div>`);
 }
 function sugEstado(g){
  dlg(`<h2>Estado de la sugerencia</h2><p><b>${esc(g.titulo)}</b></p><label class="f">Estado<select id="se-e">${Object.entries(ESTADO).map(([k,v])=>`<option value="${k}" ${g.estado===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Respuesta (opcional)<textarea id="se-r" rows="3" maxlength="300">${esc(g.respuesta)}</textarea></label><div class="fa"><button class="btn" type="button" data-close="1">Cancelar</button><button class="btn pri" type="button" data-sg="${esc(g.id)}">Guardar</button></div>`);
@@ -226,11 +232,125 @@ async function delRec(b){
  extra();
 }
 
+// ---------- mensajes del bot ----------
+let MSG=null,AJ=null,AR=null,AM=null;
+const fecha=t=>`${new Date(t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}, ${hm(t)}`;
+const opt=(v,n,sel,dis)=>`<option value="${esc(v)}"${v===sel?' selected':''}${dis?' disabled':''}>${esc(n)}</option>`;
+const canOpt=(l,sel)=>l.map(c=>opt(c.id,`#${c.name}${c.cat?` (${c.cat})`:''}${c.ok?'':' · el bot no puede escribir'}`,sel,!c.ok)).join('');
+function msgDraw(todo){
+ if(!MSG){$('men').innerHTML='<div class="empty">Cargando…</div>';return}
+ if(todo||!$('mfrm')){
+  const l=MSG.canales;
+  $('men').innerHTML=`<form id="mfrm" class="caja"><h2>Escribir con el bot</h2><p class="hint">Sale con el nombre del bot, sin ficha ni botones. Para convocar gente con tu propio texto y botones de apuntarse, crea una actividad y rellena «Texto propio para Discord».</p>
+  ${l?`<div class="fg"><label class="f">Canal<select id="m-can" ${MSG.pruebas?'disabled':''}>${canOpt(l)}</select></label><label class="f">Mencionar a<select id="m-men">${opt('','Nadie')}${(MENC||[]).map(n=>opt(n,n)).join('')}</select></label></div>${MSG.pruebas?'<p class="hint">Modo pruebas: solo se publica en este canal y las menciones no avisan a nadie.</p>':''}`:'<p class="warn">Discord no contesta ahora mismo. Recarga en un minuto.</p>'}
+  <label class="f">Mensaje<textarea id="m-txt" rows="8" maxlength="1900" required placeholder="**Operación esta noche a las 21:00**&#10;Nos vemos en voz 15 minutos antes."></textarea></label><p class="hint">**negrita** · *cursiva* · &gt; cita. Los enlaces se pueden pegar tal cual.</p>
+  <label class="f">Imagen (enlace https, opcional)<input id="m-img" type="url" maxlength="500" placeholder="https://…"></label>
+  <div class="fa"><button class="btn pri" id="m-ok" ${l&&l.some(c=>c.ok)?'':'disabled'}>Publicar en Discord</button></div></form><div id="mlista"></div>`;
+ }
+ $('mlista').innerHTML='<h2>Últimos mensajes</h2>'+(MSG.mensajes.length?MSG.mensajes.map(x=>`<article class="caja"><div class="meta"><span><b>#${esc(x.canal)}</b></span><span>${esc(x.por)}</span><span>${fecha(x.t)}</span></div><p class="msj">${esc(x.texto)}</p>${U.jefe||x.porId===U.id?`<div><button type="button" class="mini" data-mx="${esc(x.id)}">Borrar de Discord</button></div>`:''}</article>`).join(''):'<div class="empty">Todavía no se ha enviado ninguno.</div>');
+}
+$('men').addEventListener('submit',async e=>{
+ e.preventDefault();$('m-ok').disabled=true;
+ try{MSG={...MSG,...await api('/api/mensajes','POST',{canal:$('m-can')?.value,avisar:$('m-men')?.value,texto:$('m-txt').value.trim(),imagen:$('m-img').value.trim()})};msgDraw(true);toast('Mensaje publicado en Discord.')}
+ catch(err){toast(err.message);if($('m-ok'))$('m-ok').disabled=false}
+});
+async function msgDel(b){
+ if(!b.dataset.ok){b.dataset.ok=1;b.textContent='¿Seguro?';return}
+ b.disabled=true;
+ try{MSG={...MSG,...await api('/api/mensajes/'+encodeURIComponent(b.dataset.mx),'DELETE')};toast('Borrado.')}catch(err){toast(err.message)}
+ msgDraw();
+}
+
+// ---------- ajustes (altos cargos) ----------
+// Cada apartado se guarda y se repinta por separado, para no perder lo que se esté escribiendo en otro.
+const AJS={
+ rangos:['Rangos y roles de Discord',()=>{
+  if(!AJ.roles)return SINDC;
+  const usados=new Set(RO.flatMap(k=>AR.roles[k])),nom=id=>AJ.roles.find(r=>r.id===id)?.name||id;
+  return `<p class="hint">Cada nivel lo dan uno o varios roles de Discord. Si alguien tiene varios, cuenta el más alto. ${esc(RN.mando)} es quien puede entrar en estos ajustes.</p>`+[...RO].reverse().map(k=>`<div class="niv"><label class="f">Nombre en la web<input data-nom="${k}" maxlength="20" value="${esc(AR.nombres[k])}"></label><div><div class="rols">${AR.roles[k].map(id=>`<button type="button" data-rq="${esc(id)}" aria-label="Quitar ${esc(nom(id))}">${esc(nom(id))}</button>`).join('')||'<span class="hint">Ningún rol</span>'}</div><select data-ra="${k}" aria-label="Añadir un rol a ${esc(AR.nombres[k])}"><option value="">Añadir un rol…</option>${AJ.roles.filter(r=>!usados.has(r.id)).map(r=>opt(r.id,r.name)).join('')}</select></div></div>`).join('')+`<label class="f">Quien no tenga ninguno de esos roles entra como<select data-c="defecto">${['recluta','soldado'].map(k=>opt(k,AR.nombres[k],AR.defecto)).join('')}</select></label>`}],
+ niveles:['Qué puede hacer cada nivel',()=>{
+  const s=(k,t)=>`<label class="f">${t}<select data-c="${k}">${['soldado','oficial','mando'].map(r=>opt(r,r==='mando'?'Solo '+RN[r]:`${RN[r]} y superiores`,AJ.niveles[k])).join('')}</select></label>`;
+  return `<p class="hint">Marca qué tipos de actividad puede crear cada nivel. Esta tabla se guarda sola.</p><div class="tcaja"><table id="perms2"></table></div><div class="fg">${s('editar','Editar o cancelar actividades de otros')}${s('mensajes','Escribir mensajes con el bot')}</div>`}],
+ canales:['Canales de Discord',()=>{
+  if(!AJ.canales)return SINDC;
+  const s=(k,t,v)=>`<label class="f">${t}<select data-c="${k}">${opt('',v,AJ.canal[k]||'')}${canOpt(AJ.canales,AJ.canal[k])}</select></label>`;
+  return `<p class="hint">Dónde anuncia el bot cada tipo de actividad.${AJ.pruebas?' <b>Ahora está el modo pruebas:</b> puedes dejarlo preparado, pero no se usa hasta que se quite.':''} Si falta un canal, dale al bot «Tablón» permiso para verlo y escribir en él.</p><div class="fg">${s('general','Canal general','El de pruebas')}${Object.entries(T).map(([k,v])=>s(k,v.n,'El general')).join('')}</div>`}],
+ menciones:['Menciones',()=>`<p class="hint">Las opciones de «Avisar a» y el rol de Discord al que avisa cada una.${AJ.pruebas?' En modo pruebas no se avisa a ningún rol.':''}</p>${AM.map((x,i)=>`<div class="mrow"><input data-mn="${i}" maxlength="30" value="${esc(x.n)}" aria-label="Nombre" placeholder="@Logística"><select data-mr="${i}" aria-label="Rol de Discord">${opt('','Sin avisar a nadie',x.r)}${(AJ.roles||[]).map(r=>opt(r.id,r.name+(r.men?'':' · no mencionable'),x.r)).join('')}</select><button type="button" class="mini" data-mq="${i}">Quitar</button></div>`).join('')}<div><button type="button" class="mini" data-ma="1">Añadir otra</button></div><p class="hint">«No mencionable»: el aviso sale, pero no le suena a nadie hasta que en Discord se active «Permitir que cualquiera mencione este rol».</p>`],
+ avisos:['Recordatorios',()=>`<div class="fg"><label class="f">Recordatorio antes de empezar<select data-c="antes">${[15,30,60].map(n=>opt(String(n),txtAntes(n)+' antes',String(AJ.avisos.antes))).join('')}</select></label><label class="f">Si falta gente, repetir el aviso<select data-c="cada">${[1,2,3,6].map(n=>opt(String(n),txtCada(n)[0].toUpperCase()+txtCada(n).slice(1),String(AJ.avisos.cada))).join('')}</select></label></div>`],
+ portada:['Portada pública',()=>{const p=portada(AJ.portada);return `<p class="hint">Lo que ve en 1erbh.com quien no ha entrado. No pongas aquí nada que no pueda leer el enemigo.</p><label class="f">Lema, bajo el nombre<input data-c="lema" maxlength="160" value="${esc(p.lema)}"></label><label class="f">Quiénes somos<textarea data-c="quienes" rows="6" maxlength="1500">${esc(p.quienes)}</textarea></label><label class="f">Qué hacemos<textarea data-c="hacemos" rows="2" maxlength="600">${esc(p.hacemos)}</textarea></label><label class="f">Cómo unirse (un paso por línea)<textarea data-c="unirse" rows="4" maxlength="800">${esc(p.unirse)}</textarea></label><label class="f">Invitación de Discord (sin ella no sale el botón de unirse)<input data-c="discord" type="url" maxlength="100" value="${esc(p.discord)}" placeholder="https://discord.gg/…"></label>`}],
+};
+const SINDC='<p class="warn">Discord no contesta ahora mismo. Recarga en un minuto.</p>';
+function ajuSec(k){
+ const f=$('aju').querySelector(`[data-aj="${k}"]`),[h,b]=AJS[k],c=AJ.cambios[k],no=(k==='rangos'&&!AJ.roles)||(k==='canales'&&!AJ.canales);
+ f.innerHTML=`<h2>${h}</h2>${b()}<div class="row"><span class="hint">${c?`Último cambio: ${esc(c.por)}, ${fecha(c.t)}`:''}</span><button class="btn pri" ${no?'disabled':''}>Guardar</button></div>`;
+ if(k==='niveles')$('perms2').innerHTML=permsHTML(true);
+}
+function ajuCopia(){AR=JSON.parse(JSON.stringify(AJ.rangos));AM=AJ.menciones.map(x=>({...x}))}
+function ajuDraw(todo){
+ if(!AJ){$('aju').innerHTML='<div class="empty">Cargando…</div>';return}
+ if(!todo&&$('aju').querySelector('[data-aj]'))return;
+ ajuCopia();
+ $('aju').innerHTML='<div id="aj-pr"></div>'+Object.keys(AJS).map(k=>`<form class="caja" data-aj="${k}"></form>`).join('');
+ ajuPr();Object.keys(AJS).forEach(ajuSec);
+}
+function ajuPr(){
+ const n=(AJ.canales||[]).find(c=>c.id===AJ.canalPruebas)?.name||'pruebas-tablon';
+ $('aj-pr').innerHTML=AJ.pruebas?`<div class="nota-p"><p><b>Modo pruebas activado.</b> El bot solo publica en #${esc(n)} y no avisa a ningún rol, pongas lo que pongas abajo.${AJ.lleva?'':' Lo quita quien lleva la web.'}</p>${AJ.lleva?'<button type="button" class="btn" data-pr="0">Quitar modo pruebas</button>':''}</div>`:AJ.lleva?'<div class="nota-p"><p>El bot publica en los canales de abajo y avisa a los roles.</p><button type="button" class="btn" data-pr="1">Volver al modo pruebas</button></div>':'';
+}
+const ajuNom=()=>$('aju').querySelectorAll('[data-nom]').forEach(i=>{AR.nombres[i.dataset.nom]=i.value.trim()||AR.nombres[i.dataset.nom]});
+async function ajuPut(k,v){
+ AJ=await api('/api/ajustes/'+k,'PUT',v);
+ Object.assign(RN,AJ.rangos.nombres);AV=AJ.avisos;MENC=AJ.menciones.map(x=>x.n);PORT=AJ.portada;MSG=null;
+}
+$('aju').addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.target,k=f.dataset.aj,b=f.querySelector('button.pri');b.disabled=true;
+ let v=Object.fromEntries([...f.querySelectorAll('[data-c]')].map(i=>[i.dataset.c,i.value.trim()]));
+ if(k==='rangos'){ajuNom();v={...AR,defecto:v.defecto}}
+ if(k==='menciones')v={lista:AM};
+ try{
+  await ajuPut(k,v);
+  if(k==='rangos')AR=JSON.parse(JSON.stringify(AJ.rangos));if(k==='menciones')AM=AJ.menciones.map(x=>({...x}));
+  ajuSec(k);render();toast(k==='rangos'?'Guardado. Cada uno verá su nivel nuevo al recargar la web.':'Guardado.');
+ }catch(err){toast(err.message);b.disabled=false}
+});
+$('aju').addEventListener('change',e=>{
+ const d=e.target.dataset;
+ if(d.ra&&e.target.value){ajuNom();AR.roles[d.ra].push(e.target.value);ajuSec('rangos')}
+ else if(d.mn)AM[d.mn].n=e.target.value;else if(d.mr)AM[d.mr].r=e.target.value;
+});
+async function ajuDo(b){
+ const d=b.dataset;
+ if(d.rq){ajuNom();for(const k of RO)AR.roles[k]=AR.roles[k].filter(x=>x!==d.rq);ajuSec('rangos')}
+ else if(d.mq){AM.splice(+d.mq,1);ajuSec('menciones')}
+ else if(d.ma){AM.push({n:'',r:''});ajuSec('menciones')}
+ else if(d.pr){
+  if(d.pr==='0'&&!d.ok){d.ok=1;b.textContent='¿Seguro? Avisará de verdad';return}
+  b.disabled=true;try{await ajuPut('pruebas',{on:d.pr==='1'});ajuPr();ajuSec('canales');ajuSec('menciones');toast('Guardado.')}catch(err){toast(err.message);b.disabled=false}
+ }
+}
+
+// ---------- portada pública ----------
+let PORT={},AV={antes:30,cada:1};
+const txtAntes=m=>m===60?'1 h':m+' min',txtCada=h=>h===1?'cada hora':`cada ${h} horas`;
+const PDEF={lema:'Regimiento de habla hispana de Foxhole',quienes:$('p-quienes').textContent,hacemos:$('p-hacemos').textContent,unirse:[...$('p-unirse').children].map(l=>l.textContent).join('\n'),discord:''};
+const portada=p=>Object.fromEntries(Object.entries(PDEF).map(([k,v])=>[k,p&&p[k]||v]));
+function pintaPortada(fuera){
+ const p=portada(PORT);
+ $('h-tit').textContent=fuera?'Primer Batallón Hispanohablante':'Tablón de actividades';
+ $('h-sub').textContent=fuera?p.lema:'Primer Batallón Hispanohablante · trabajos en grupo, pequeñas operaciones e instrucción';
+ document.title=fuera?'1erBH · Primer Batallón Hispanohablante de Foxhole':'Tablón de actividades';
+ $('p-quienes').textContent=p.quienes;$('p-hacemos').textContent=p.hacemos;
+ $('p-unirse').innerHTML=p.unirse.split('\n').filter(x=>x.trim()).map(x=>`<li>${esc(x.trim())}</li>`).join('');
+ const ok=/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/.test(p.discord);
+ document.querySelectorAll('.p-dc').forEach(a=>{a.hidden=!fuera||!ok;if(ok)a.href=p.discord});
+ document.querySelectorAll('[data-av]').forEach(s=>{s.textContent=s.dataset.av==='antes'?txtAntes(AV.antes):txtCada(AV.cada)});
+}
+
 // ---------- pintar ----------
 function account(){
  $('demo').hidden=LIVE;
  $('reset').hidden=LIVE;
- $('foot').textContent=LIVE?'Tablón del regimiento. Las actividades se comparten con todos y el bot las anuncia en Discord.':'Prototipo con actividades y nombres de ejemplo. Lo que cambies se guarda solo en tu navegador.';
+ $('foot').textContent=LIVE?'Web del Primer Batallón Hispanohablante. Hecha por el regimiento, sin relación con Siege Camp, los creadores de Foxhole.':'Prototipo con actividades y nombres de ejemplo. Lo que cambies se guarda solo en tu navegador.';
  if(!LIVE){$('cuenta').innerHTML='';return}
  if(!U){$('cuenta').innerHTML='<button class="btn btn-discord" type="button" id="login">Entrar con Discord</button>';return}
  const av=/^https:\/\/cdn\.discordapp\.com\//.test(U.avatar||'')?`<img src="${esc(U.avatar)}" alt="">`:`<i>${esc(((U.name||'').replace(/^\s*\[[^\]]*\]\s*/,'')||'?')[0].toUpperCase())}</i>`;
@@ -238,10 +358,12 @@ function account(){
 }
 function render(){
  account();
+ const fuera=LIVE&&!U&&!ESPERA;pintaPortada(fuera);
+ $('pub').hidden=!fuera;$('tab').hidden=$('how').hidden=fuera;$('nueva').hidden=$('manos').hidden=LIVE&&!U;
  if(LIVE&&!U){
-  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=$('cal').hidden=$('rec').hidden=$('est').hidden=$('sug').hidden=$('ban').hidden=true;document.querySelector('aside').hidden=false;document.querySelector('main').classList.remove('calv');$('lista').hidden=false;
+  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=$('cal').hidden=$('rec').hidden=$('est').hidden=$('sug').hidden=$('men').hidden=$('aju').hidden=$('ban').hidden=true;document.querySelector('aside').hidden=false;$('tab').classList.remove('calv');$('lista').hidden=false;
   $('nueva').disabled=$('manos').disabled=true;
-  $('lista').innerHTML=`<div class="gate"><img src="img/logo.webp" alt=""><h3>Entra con tu cuenta de Discord</h3><p>El tablón es solo para el regimiento. Al entrar se lee tu rango en el servidor de Discord y es el mismo que tendrás aquí.</p><button class="btn btn-discord" type="button" id="login2">Entrar con Discord</button></div>`;
+  $('lista').innerHTML='<div class="empty">Cargando…</div>';
   $('preview').innerHTML='<div class="empty">Aquí verás cómo queda el aviso del bot.</div>';
   perms();save();return;
  }
@@ -257,12 +379,13 @@ function render(){
  $('nueva').disabled=$('manos').disabled=!nt.length;
  $('views').hidden=false;
  $('views').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S.vista===b.dataset.vista));
+ if((S.vista==='sug'&&!LIVE)||(S.vista==='men'&&!U?.escribir)||(S.vista==='aju'&&!U?.jefe))S.vista='tablon';
+ $('views').querySelector('[data-vista=men]').hidden=!U?.escribir;$('views').querySelector('[data-vista=aju]').hidden=!U?.jefe;
  const cal=S.vista==='cal';
- if(S.vista==='sug'&&!LIVE)S.vista='tablon';
  const ex=S.vista in BAN;$('views').querySelector('[data-vista=sug]').hidden=!LIVE;
- $('ban').hidden=!ex;if(ex&&$('ban').dataset.v!==S.vista){const[k,h,p]=BAN[S.vista];$('ban').dataset.v=S.vista;$('ban').style.backgroundImage=`linear-gradient(90deg,#2f4d63 34%,transparent 58%),url(img/escena-${k}.svg)`;$('ban').innerHTML=`<img src="img/${k}.svg" alt=""><div><h2>${h}</h2><p>${p}</p></div>`}
- $('tabs').hidden=$('lista').hidden=cal||ex;$('chips').hidden=ex;$('cal').hidden=!cal;$('rec').hidden=S.vista!=='rec';$('est').hidden=S.vista!=='est';$('sug').hidden=S.vista!=='sug';
- document.querySelector('aside').hidden=ex;document.querySelector('main').classList.toggle('calv',cal||ex);
+ $('ban').hidden=!ex;if(ex&&$('ban').dataset.v!==S.vista){const[k,h,p,z]=BAN[S.vista];$('ban').dataset.v=S.vista;$('ban').style.backgroundImage=`linear-gradient(90deg,#2f4d63 34%,transparent 58%),url(img/escena-${z||k}.svg)`;$('ban').innerHTML=`<img src="img/${k}.svg" alt=""><div><h2>${h}</h2><p>${p}</p></div>`}
+ $('tabs').hidden=$('lista').hidden=cal||ex;$('chips').hidden=ex;$('cal').hidden=!cal;$('rec').hidden=S.vista!=='rec';$('est').hidden=S.vista!=='est';$('sug').hidden=S.vista!=='sug';$('men').hidden=S.vista!=='men';$('aju').hidden=S.vista!=='aju';
+ document.querySelector('aside').hidden=ex;$('tab').classList.toggle('calv',cal||ex);
  $('tabs').innerHTML=Object.entries(F).map(([k,[n,f]])=>`<button type="button" data-f="${k}" aria-pressed="${S.filtro===k}">${n}<small>${acts.filter(f).length}</small></button>`).join('');
  $('chips').innerHTML=`<button type="button" data-t="" aria-pressed="${!S.tipo}">Todos los tipos</button>`+Object.entries(T).map(([k,v])=>`<button type="button" data-t="${k}" style="--c:${v.c}" aria-pressed="${S.tipo===k}"><span class="dot"></span>${v.n}</button>`).join('');
  if(ex)extra();
@@ -335,19 +458,23 @@ function preview(){
  const ty=T[a.tipo]||{n:a.tipo,c:'#888'},n=a.gente.length,f=a.min-n;
  const head=f>0?`se busca gente para <b>${esc(a.titulo)}</b>: faltan ${f} para el mínimo.`:`<b>${esc(a.titulo)}</b> ya tiene el mínimo. ¡A por ello!`;
  const men=a.avisar&&a.avisar!=='Sin mención'?`<span class="men">${esc(a.avisar)}</span> `:'';
+ if(a.texto){$('preview').innerHTML=`<div class="dc"><div class="av"><img src="img/logo-s.webp" width="36" alt=""></div><div><div><b style="color:#fff">Tablón</b> <small style="color:#949ba4">hoy a las ${hm(Date.now())}</small></div><div class="msj">${men}${esc(a.texto)}</div></div><div class="dcb"><span class="g">Apuntarme (${n}${a.max?'/'+a.max:''})</span><span>Salir</span><span>Ver en la web</span></div></div>`;return}
  $('preview').innerHTML=`<div class="dc" style="--c:${ty.c}">
  <div class="av"><img src="img/logo-s.webp" width="36" alt=""></div>
  <div><div><b style="color:#fff">Tablón</b> <em style="font-style:normal;font-size:11px;background:#5865f2;color:#fff;border-radius:4px;padding:1px 5px">BOT</em> <small style="color:#949ba4">hoy a las ${hm(Date.now())}</small></div><div>${men}${head}</div></div>
  <div class="emb"><b class="t">${esc(a.titulo)}</b>${a.nota?`<div>${esc(a.nota)}</div>`:''}
   <div class="f"><div><b>Cuándo</b>${esc(when(a))}</div><div><b>Dónde</b>${esc(a.region)}</div><div><b>Gente</b>${n} de ${a.min} mín.${a.max?' · máx. '+a.max:''}</div><div><b>Voz</b>${esc(a.voz||'—')}</div><div><b>Tipo</b>${ty.n}</div>${dirTxt(a).map(([k,v])=>`<div><b>${k}</b>${esc(v)}</div>`).join('')}<div><b>Apuntados</b>${esc(a.gente.join(', ')||'nadie aún')}</div>${ptTxt(a,'e')?`<div><b>Punto de encuentro</b>Cerca de ${esc(ptTxt(a,'e'))}</div>`:''}${ptTxt(a,'d')?`<div><b>Destino</b>Cerca de ${esc(ptTxt(a,'d'))}</div>`:''}${a.aportes.some(q=>q.k==='veh')?`<div style="grid-column:1/-1"><b>Vehículos</b>${esc(a.aportes.filter(q=>q.k==='veh').map(q=>`${q.n} ${lleva(a,'veh|'+q.n).length}/${q.c}`).join(' · '))}</div>`:''}${a.aportes.some(q=>q.k==='mat')?`<div style="grid-column:1/-1"><b>Material</b>${esc(a.aportes.filter(q=>q.k==='mat').map(q=>{const w=lleva(a,'mat|'+q.n)[0];return `${q.n} ×${q.c}: ${w?'lo lleva '+w.name:'falta'}`}).join(' · '))}</div>`:''}${a.puestos.length?`<div style="grid-column:1/-1"><b>Puestos</b>${esc(a.puestos.map(q=>`${q.n}: ${used(a,q.n)}/${q.c}`).join(' · '))}</div>`:''}</div>
-  <div class="ft">Creada por ${esc(a.por)}${a.cada?' · '+repTxt(a).toLowerCase():''}${a.r30?' · recordatorio 30 min antes':''}${a.rep?' · aviso cada hora si falta gente':''}</div></div>
+  <div class="ft">Creada por ${esc(a.por)}${a.cada?' · '+repTxt(a).toLowerCase():''}${a.r30?` · recordatorio ${txtAntes(AV.antes)} antes`:''}${a.rep?` · aviso ${txtCada(AV.cada)} si falta gente`:''}</div></div>
  <div class="dcb"><span class="g">Apuntarme</span><span>Salir</span><span>Ver en la web</span></div>
 </div>`;
 }
 function perms(){
- const m=S.rol==='mando'&&(!LIVE||!!U);
- $('permsub').textContent=m?'Como mando puedes cambiar qué rangos crean cada tipo. Apuntarse puede todo el mundo.':LIVE?'Lo decide el mando del regimiento. Apuntarse puede todo el mundo.':'Lo decide el mando. Cambia a "Ver como: Mando" para editarlo. Apuntarse puede todo el mundo.';
- $('perms').innerHTML=`<thead><tr><th>Tipo</th>${RO.map(r=>`<th>${esc(RN[r])}</th>`).join('')}</tr></thead><tbody>`+Object.entries(T).map(([k,v])=>`<tr><td style="--c:${v.c}"><span class="dot"></span>${v.n}</td>${RO.map(r=>`<td><input type="checkbox" aria-label="${esc(RN[r])} puede crear ${v.n}" data-p="${r}|${k}" ${can(r,k)?'checked':''} ${!m||r==='mando'?'disabled':''}></td>`).join('')}</tr>`).join('')+'</tbody>';
+ const m=LIVE?!!U?.jefe:S.rol==='mando';
+ $('permsub').textContent=m?'Puedes cambiar qué rangos crean cada tipo. Apuntarse puede todo el mundo.':LIVE?'Lo decide el mando del regimiento. Apuntarse puede todo el mundo.':'Lo decide el mando. Cambia a "Ver como: Mando" para editarlo. Apuntarse puede todo el mundo.';
+ $('perms').innerHTML=permsHTML(m);if($('perms2'))$('perms2').innerHTML=permsHTML(m);
+}
+function permsHTML(m){
+ return `<thead><tr><th>Tipo</th>${RO.map(r=>`<th>${esc(RN[r])}</th>`).join('')}</tr></thead><tbody>`+Object.entries(T).map(([k,v])=>`<tr><td style="--c:${v.c}"><span class="dot"></span>${v.n}</td>${RO.map(r=>`<td><input type="checkbox" aria-label="${esc(RN[r])} puede crear ${v.n}" data-p="${r}|${k}" ${can(r,k)?'checked':''} ${!m||r==='mando'?'disabled':''}></td>`).join('')}</tr>`).join('')+'</tbody>';
 }
 
 let tt;
@@ -419,7 +546,7 @@ async function doCancel(a,serie){
 // ---------- formulario ----------
 const pad=n=>String(n).padStart(2,'0');
 const dtl=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
-const FIELDS=['f-plant','f-titulo','f-tipo','f-region','f-cuando','f-dur','f-min','f-max','f-voz','f-avisar','f-ahora','f-r30','f-rep','f-nota','f-puestos','f-cada','f-veces','f-veh','f-mat','f-mapa','f-com','f-sub1','f-sub2'];
+const FIELDS=['f-plant','f-titulo','f-tipo','f-region','f-cuando','f-dur','f-min','f-max','f-voz','f-avisar','f-ahora','f-r30','f-rep','f-nota','f-puestos','f-cada','f-veces','f-veh','f-mat','f-mapa','f-com','f-sub1','f-sub2','f-texto'];
 const val=e=>e.type==='checkbox'?e.checked:e.value;
 function setv(id,v){const e=$(id);if(e.type==='checkbox')e.checked=!!v;else e.value=v??''}
 const pTxt=ps=>(ps||[]).map(q=>`${q.n} ${q.c}`).join('\n');
@@ -456,7 +583,7 @@ function openForm(urgent,draft,edit){
  $('f-tipo').innerHTML=Object.entries(T).map(([k,v])=>{const ok=can(S.rol,k)||(old&&old.tipo===k);return `<option value="${k}" ${ok?'':'disabled'}>${v.n}${ok?'':' (sin permiso)'}</option>`}).join('');
  $('f-region').innerHTML=(REGS.length?REGS.map(r=>r.n):REG).map(r=>`<option>${esc(r)}</option>`).join('');MM='e';
  $('f-avisar').innerHTML=[...(MENC||MENC0),'Sin mención'].map(r=>`<option>${esc(r)}</option>`).join('');
- $('f-plant').closest('label').hidden=!!EDIT;
+ $('f-plant').closest('label').hidden=!!EDIT;$('l-texto').hidden=LIVE?!U?.escribir:S.rol!=='mando';
  $('gente').innerHTML=[...new Set([LIVE?U?.name:'Tú',...S.acts.flatMap(a=>[a.por,...a.gente,...a.dir])])].filter(x=>x&&x!=='—').map(n=>`<option value="${esc(n)}">`).join('');
  if(draft){setv('f-tipo',draft['f-tipo']);fillActs();FIELDS.forEach(id=>id in draft&&setv(id,draft[id]))}
  else if(old){
@@ -464,7 +591,7 @@ function openForm(urgent,draft,edit){
   setv('f-titulo',old.titulo);setv('f-tipo',old.tipo);setv('f-dur',old.dur);setv('f-min',old.min);setv('f-max',old.max||'');setv('f-voz',old.voz);setv('f-nota',old.nota);setv('f-puestos',pTxt(old.puestos));setv('f-veh',aTxt(old.aportes,'veh'));setv('f-mat',aTxt(old.aportes,'mat'));setv('f-mapa',JSON.stringify(old.mapa||{}));setv('f-com',old.dir[0]);setv('f-sub1',old.dir[1]);setv('f-sub2',old.dir[2]);
   if(![...$('f-region').options].some(o=>o.value===old.region))$('f-region').insertAdjacentHTML('beforeend',`<option>${esc(old.region)}</option>`);setv('f-region',old.region);
   if(![...$('f-avisar').options].some(o=>o.value===old.avisar))$('f-avisar').insertAdjacentHTML('beforeend',`<option>${esc(old.avisar)}</option>`);setv('f-avisar',old.avisar);
-  setv('f-cuando',dtl(old.t));setv('f-ahora',false);setv('f-r30',old.r30);setv('f-rep',old.rep);setv('f-cada','');
+  setv('f-texto',old.texto||'');setv('f-cuando',dtl(old.t));setv('f-ahora',false);setv('f-r30',old.r30);setv('f-rep',old.rep);setv('f-cada','');
  }else{
   $('frm').reset();
   const first=Object.keys(T).find(k=>can(S.rol,k));
@@ -537,7 +664,7 @@ $('frm').addEventListener('submit',async e=>{
  const ahora=$('f-ahora').checked,ct=$('f-cuando').value;
  const t=ahora||!ct?Date.now():+new Date(ct);
  const min=Math.max(1,+$('f-min').value||1),mx=+$('f-max').value||0;
- const a={tipo,titulo,t,dur:+$('f-dur').value,region:$('f-region').value,min,max:mx&&mx>=min?mx:0,voz:$('f-voz').value.trim(),avisar:$('f-avisar').value,r30:$('f-r30').checked,rep:$('f-rep').checked,nota:$('f-nota').value.trim(),puestos:pParse($('f-puestos').value).map(q=>({n:q.n.slice(0,24),c:Math.min(30,q.c)})),mapa:fmap(),dir:['f-com','f-sub1','f-sub2'].map(i=>$(i).value.trim()),aportes:[...aParse($('f-veh').value,'veh'),...aParse($('f-mat').value,'mat')]};
+ const a={tipo,titulo,t,dur:+$('f-dur').value,region:$('f-region').value,min,max:mx&&mx>=min?mx:0,voz:$('f-voz').value.trim(),avisar:$('f-avisar').value,r30:$('f-r30').checked,rep:$('f-rep').checked,nota:$('f-nota').value.trim(),texto:$('f-texto').value.trim(),puestos:pParse($('f-puestos').value).map(q=>({n:q.n.slice(0,24),c:Math.min(30,q.c)})),mapa:fmap(),dir:['f-com','f-sub1','f-sub2'].map(i=>$(i).value.trim()),aportes:[...aParse($('f-veh').value,'veh'),...aParse($('f-mat').value,'mat')]};
  const cada=old?'':$('f-cada').value,veces=cada?Math.min(12,Math.max(2,+$('f-veces').value||4)):1;
  const ts=[...Array(veces)].map((_,i)=>addDays(t,i*(cada==='dia'?1:7)));
  let made=[];
@@ -573,9 +700,11 @@ document.addEventListener('click',async e=>{
  if(b.id==='yo'){showAccount();return}
  if(b.id==='isalir'){logout();return}
  if(d.close){$('info').close();return}
- if(d.vista){S.vista=d.vista;render();loadExtra()}
+ if(d.vista){if(d.vista!==S.vista){AJ=null;if(!$('m-txt')?.value)MSG=null}S.vista=d.vista;render();loadExtra()}
  else if(d.dias!==undefined){DIAS=+d.dias;EST=null;render();loadExtra()}
  else if(d.rx)delRec(b)
+ else if(d.mx)msgDel(b)
+ else if(d.rq||d.mq||d.ma||d.pr)ajuDo(b)
  else if(d.sf!==undefined||d.sv||d.se||d.sx||d.sg)await sugDo(b);
  else if(d.w!==undefined){S.semana=d.w==='0'?0:S.semana+(+d.w);render()}
  else if(d.f){S.filtro=d.f;render()}

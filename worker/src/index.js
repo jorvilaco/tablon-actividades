@@ -17,7 +17,7 @@ const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 export default {
   async fetch(req, env, ctx) {
     try {
-      return await route(req, env, ctx);
+      return await route(req, await withConfig(env), ctx);
     } catch (e) {
       if (e instanceof Http) return json(env, { error: e.message }, e.status);
       console.error(e && e.stack || e);
@@ -25,7 +25,7 @@ export default {
     }
   },
   async scheduled(_ev, env, ctx) {
-    ctx.waitUntil(tick(env));
+    ctx.waitUntil(withConfig(env).then(tick));
   },
 };
 
@@ -52,9 +52,33 @@ function json(env, data, status = 200) {
 }
 const rand = (n = 24) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 const parse = (s, d) => { try { return JSON.parse(s || ''); } catch { return d; } };
-const rolesMap = env => parse(env.RANGOS, {});
-const mentions = env => parse(env.MENCIONES, {});
-const rankNames = env => ({ recluta: 'Recluta', soldado: 'Soldado', oficial: 'Oficial', mando: 'Mando', ...parse(env.NOMBRES_RANGO, {}) });
+
+// ---------- ajustes ----------
+// Valores de partida: wrangler.toml. Lo que guarden los altos cargos en la web (tabla ajustes) manda sobre ellos.
+async function withConfig(env) {
+  const { results } = await env.DB.prepare('SELECT k, v FROM ajustes').all();
+  const a = Object.fromEntries(results.map(r => [r.k, parse(r.v, null)]));
+  const cfg = {
+    rangos: a.rangos?.roles || parse(env.RANGOS, {}),
+    defecto: a.rangos?.defecto || env.RANGO_POR_DEFECTO || 'recluta',
+    nombres: { recluta: 'Recluta', soldado: 'Tropa', oficial: 'Oficiales', mando: 'Mando', ...parse(env.NOMBRES_RANGO, {}), ...a.rangos?.nombres },
+    niveles: { editar: 'oficial', mensajes: 'mando', ...a.niveles },
+    canales: a.canales || {},
+    menciones: a.menciones || Object.entries(parse(env.MENCIONES, {})).map(([n, r]) => ({ n, r })),
+    avisos: { antes: 30, cada: 1, ...a.avisos },
+    portada: a.portada || {},
+    // En pruebas todo sale por CHANNEL_ID y no se menciona a ningún rol. Solo lo cambia quien lleva la web.
+    pruebas: a.pruebas !== false,
+  };
+  return Object.assign(Object.create(env), { cfg });
+}
+const nivel = (user, min) => RANKS.indexOf(user.rank) >= RANKS.indexOf(min);
+const esJefe = user => user.rank === 'mando' || !!user.admin;
+const puedeEditar = (env, user) => nivel(user, env.cfg.niveles.editar);
+const puedeEscribir = (env, user) => esJefe(user) || nivel(user, env.cfg.niveles.mensajes);
+const canalDe = (env, tipo) => env.cfg.pruebas ? env.CHANNEL_ID : env.cfg.canales[tipo] || env.cfg.canales.general || env.CHANNEL_ID;
+const txtAntes = m => m === 60 ? '1 h' : m + ' min';
+const txtCada = h => h === 1 ? 'cada hora' : `cada ${h} horas`;
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 
 // Los roles se pueden poner por ID, por nombre o con un asterisco al final ("Oficial de *");
@@ -68,32 +92,59 @@ async function roleList(env) {
   roleCache = {
     t: Date.now(),
     list: list.filter(r => !r.managed && !r.name.startsWith('»')).sort((a, b) => b.position - a.position)
-      .map(r => ({ id: r.id, name: r.name.trim(), k: norm(r.name) })),
+      .map(r => ({ id: r.id, name: r.name.trim(), k: norm(r.name), men: !!r.mentionable })).filter(r => r.id !== env.GUILD_ID),
   };
   return roleCache.list;
 }
 const isRole = (r, n) => /^\d{15,}$/.test(String(n)) ? r.id === String(n)
   : String(n).trim().endsWith('*') ? r.k.startsWith(norm(n) + ' ') : r.k === norm(n);
 async function mentionId(env, avisar) {
-  const v = mentions(env)[avisar];
+  const v = env.cfg.pruebas ? '' : env.cfg.menciones.find(x => x.n === avisar)?.r;
   if (!v) return '';
   if (/^\d{15,}$/.test(v)) return v;
   return ((await roleList(env)) || []).find(r => isRole(r, v))?.id || '';
+}
+// Canales de texto que ve el bot, y si puede escribir en ellos. null = Discord no contesta.
+async function channelList(env) {
+  const [chs, roles, me] = await Promise.all([
+    discord(env, 'GET', `/guilds/${env.GUILD_ID}/channels`),
+    discord(env, 'GET', `/guilds/${env.GUILD_ID}/roles`),
+    discord(env, 'GET', `/guilds/${env.GUILD_ID}/members/${env.DISCORD_CLIENT_ID}`),
+  ]);
+  if (!chs || !roles || !me) return null;
+  const VER = 1024n, ESCRIBIR = 1024n | 2048n | 16384n;
+  const base = roles.filter(r => r.id === env.GUILD_ID || me.roles.includes(r.id)).reduce((p, r) => p | BigInt(r.permissions), 0n);
+  const bits = c => {
+    if (base & 8n) return ESCRIBIR;
+    const ow = c.permission_overwrites || [];
+    return [o => o.id === env.GUILD_ID, o => me.roles.includes(o.id), o => o.id === env.DISCORD_CLIENT_ID].reduce((p, f) => {
+      const l = ow.filter(f);
+      return (p & ~l.reduce((x, o) => x | BigInt(o.deny), 0n)) | l.reduce((x, o) => x | BigInt(o.allow), 0n);
+    }, base);
+  };
+  const cat = Object.fromEntries(chs.filter(c => c.type === 4).map(c => [c.id, c]));
+  const orden = c => [cat[c.parent_id]?.position ?? -1, c.position];
+  return chs.filter(c => (c.type === 0 || c.type === 5) && bits(c) & VER)
+    .sort((a, b) => orden(a)[0] - orden(b)[0] || orden(a)[1] - orden(b)[1])
+    .map(c => ({ id: c.id, name: c.name, cat: cat[c.parent_id]?.name || '', ok: (bits(c) & ESCRIBIR) === ESCRIBIR }));
+}
+function rolLevel(env, r) {
+  return RANKS.findLastIndex(k => (env.cfg.rangos[k] || []).some(n => isRole(r, n)));
 }
 // Devuelve el nivel de permisos (el más alto que den sus roles) y, como título, su rol de rango más alto en Discord.
 // null = no se ha podido leer la lista de roles.
 async function rankFromRoles(env, roles) {
   const list = await roleList(env);
   if (!list) return null;
-  const map = rolesMap(env), mine = list.filter(r => roles.includes(r.id));
+  const mine = list.filter(r => roles.includes(r.id));
   let lvl = -1, title = '';
   for (const r of mine) {
-    const i = RANKS.findLastIndex(k => (map[k] || []).some(n => isRole(r, n)));
+    const i = rolLevel(env, r);
     if (i < 0) continue;
     if (!title) title = r.name;
     lvl = Math.max(lvl, i);
   }
-  return { rank: RANKS[lvl] || env.RANGO_POR_DEFECTO || 'recluta', title };
+  return { rank: RANKS[lvl] || env.cfg.defecto, title };
 }
 function memberName(m) {
   return m.nick || m.user.global_name || m.user.username;
@@ -106,7 +157,7 @@ function memberAvatar(env, m) {
 async function saveMember(env, m) {
   let rk = await rankFromRoles(env, m.roles || []);
   // Si Discord no contesta, se queda con el rango que ya tenía
-  if (!rk) rk = await env.DB.prepare('SELECT rank, title FROM users WHERE id=?1').bind(m.user.id).first() || { rank: env.RANGO_POR_DEFECTO || 'recluta', title: '' };
+  if (!rk) rk = await env.DB.prepare('SELECT rank, title FROM users WHERE id=?1').bind(m.user.id).first() || { rank: env.cfg.defecto, title: '' };
   const u = { id: m.user.id, name: memberName(m), avatar: memberAvatar(env, m), rank: rk.rank, title: rk.title };
   await env.DB.prepare(
     'INSERT INTO users (id,name,avatar,rank,checked,title) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET name=?2, avatar=?3, rank=?4, checked=?5, title=?6'
@@ -118,7 +169,7 @@ async function saveMember(env, m) {
 async function discord(env, method, path, body) {
   if (!env.DISCORD_BOT_TOKEN) return null;
   for (let i = 0; i < 2; i++) {
-    const r = await fetch(API + path, {
+    const r = await fetch((env.DISCORD_API || API) + path, {
       method,
       headers: { Authorization: 'Bot ' + env.DISCORD_BOT_TOKEN, 'content-type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
@@ -147,9 +198,25 @@ function messageFor(env, a, { ping = false } = {}) {
   else if (ended) head = `**${a.titulo}** ha terminado.`;
   else if (falta > 0) head = `Se busca gente para **${a.titulo}**: faltan ${falta} para el mínimo.`;
   else head = `**${a.titulo}** ya tiene el mínimo de gente.`;
-  const msg = {
+  const botones = [{
+    type: 1,
+    components: [
+      ...(ended ? [] : [
+        { type: 2, style: 3, label: a.texto ? `Apuntarme (${n}${a.max ? '/' + a.max : ''})` : 'Apuntarme', custom_id: 'join:' + a.id },
+        { type: 2, style: 2, label: 'Salir', custom_id: 'leave:' + a.id },
+      ]),
+      { type: 2, style: 5, label: 'Ver en la web', url: env.FRONTEND_URL },
+    ],
+  }];
+  const quien = ping && men ? { roles: [a._men] } : { parse: [] };
+  // Con texto propio no hay ficha: solo lo que se ha escrito y los botones
+  if (a.texto) {
+    const fin = a.cancelled ? '\n\n**Cancelada.**' : ended ? '\n\n*Ya ha terminado.*' : '';
+    return { content: (men && !ended ? men + ' ' : '') + a.texto + fin, allowed_mentions: quien, embeds: [], components: botones };
+  }
+  return {
     content: (men && !ended ? men + ' ' : '') + head,
-    allowed_mentions: ping && men ? { roles: [a._men] } : { parse: [] },
+    allowed_mentions: quien,
     embeds: [{
       title: a.titulo,
       url: env.FRONTEND_URL,
@@ -171,34 +238,28 @@ function messageFor(env, a, { ping = false } = {}) {
         ...(a.puestos.length ? [{ name: 'Puestos', value: a.puestos.map(q => `${q.n}: ${a.gp.filter(x => x === q.n).length}/${q.c}`).join(' · ').slice(0, 1000) }] : []),
         { name: 'Apuntados', value: n ? a.ids.map((id, i) => `<@${id}>${a.gp[i] ? ` (${a.gp[i]})` : ''}`).join(', ').slice(0, 1000) : 'nadie aún' },
       ],
-      footer: { text: `Creada por ${a.por}${a.cada ? (a.cada === 'dia' ? ' · se repite cada día' : ' · se repite cada semana') : ''}${a.r30 ? ' · recordatorio 30 min antes' : ''}${a.rep ? ' · aviso cada hora si falta gente' : ''}` },
+      footer: { text: `Creada por ${a.por}${a.cada ? (a.cada === 'dia' ? ' · se repite cada día' : ' · se repite cada semana') : ''}${a.r30 ? ` · recordatorio ${txtAntes(env.cfg.avisos.antes)} antes` : ''}${a.rep ? ` · aviso ${txtCada(env.cfg.avisos.cada)} si falta gente` : ''}` },
     }],
-    components: [{
-      type: 1,
-      components: [
-        ...(ended ? [] : [
-          { type: 2, style: 3, label: 'Apuntarme', custom_id: 'join:' + a.id },
-          { type: 2, style: 2, label: 'Salir', custom_id: 'leave:' + a.id },
-        ]),
-        { type: 2, style: 5, label: 'Ver en la web', url: env.FRONTEND_URL },
-      ],
-    }],
+    components: botones,
   };
-  return msg;
 }
 async function announce(env, a) {
-  if (!env.CHANNEL_ID) return;
-  const m = await discord(env, 'POST', `/channels/${env.CHANNEL_ID}/messages`, messageFor(env, a, { ping: true }));
-  if (m && m.id) await env.DB.prepare('UPDATE activities SET msg_id=?1 WHERE id=?2').bind(m.id, a.id).run();
+  const canal = canalDe(env, a.tipo);
+  if (!canal) return;
+  const m = await discord(env, 'POST', `/channels/${canal}/messages`, messageFor(env, a, { ping: true }));
+  if (m && m.id) await env.DB.prepare('UPDATE activities SET msg_id=?1, canal=?3 WHERE id=?2').bind(m.id, a.id, canal).run();
 }
 async function refreshMessage(env, a) {
-  if (!env.CHANNEL_ID || !a.msg_id) return;
+  const canal = a.canal || env.CHANNEL_ID;
+  if (!canal || !a.msg_id) return;
   const { allowed_mentions, ...m } = messageFor(env, a);
-  await discord(env, 'PATCH', `/channels/${env.CHANNEL_ID}/messages/${a.msg_id}`, { ...m, allowed_mentions: { parse: [] } });
+  await discord(env, 'PATCH', `/channels/${canal}/messages/${a.msg_id}`, { ...m, allowed_mentions: { parse: [] } });
 }
 async function reply(env, a, content, allowed) {
-  if (!env.CHANNEL_ID) return;
-  await discord(env, 'POST', `/channels/${env.CHANNEL_ID}/messages`, {
+  // Los recordatorios van al canal del aviso; en pruebas, siempre al de pruebas
+  const canal = env.cfg.pruebas ? env.CHANNEL_ID : a.canal || canalDe(env, a.tipo);
+  if (!canal) return;
+  await discord(env, 'POST', `/channels/${canal}/messages`, {
     content,
     allowed_mentions: allowed || { parse: [] },
     ...(a.msg_id ? { message_reference: { message_id: a.msg_id, fail_if_not_exists: false } } : {}),
@@ -230,6 +291,7 @@ async function getActivities(env, where, binds) {
       puestos: parse(a.puestos, []), serie: a.serie || '', cada: a.cada || '',
       mapa: parse(a.mapa, {}), aportes: parse(a.aportes, []), dir: parse(a.dir, []),
       lleva: cl.filter(c => c.activity_id === a.id).map(c => ({ i: c.item, id: c.id, name: c.name })),
+      texto: a.texto || '', canal: a.canal || '',
       _men: avis[a.avisar], msg_id: a.msg_id, min_sent: a.min_sent, r30_sent: a.r30_sent, last_rep: a.last_rep, closed: a.closed,
     };
   });
@@ -237,7 +299,7 @@ async function getActivities(env, where, binds) {
 async function getActivity(env, id) {
   return (await getActivities(env, 'a.id=?1', [id]))[0] || null;
 }
-const pub = a => { const { _men, msg_id, min_sent, r30_sent, last_rep, closed, ...p } = a; return p; };
+const pub = a => { const { _men, canal, msg_id, min_sent, r30_sent, last_rep, closed, ...p } = a; return p; };
 
 // Lee y valida los campos de una actividad (crear o editar)
 async function fields(env, user, body, old) {
@@ -271,6 +333,7 @@ async function fields(env, user, body, old) {
     tipo, titulo, t, dur: DURS.includes(Number(body.dur)) ? Number(body.dur) : 60, min, max,
     region: str(body.region, 40), voz: str(body.voz, 30), avisar: str(body.avisar, 30), nota: str(body.nota, 300),
     r30: body.r30 ? 1 : 0, rep: body.rep ? 1 : 0, puestos,
+    texto: puedeEscribir(env, user) ? str(body.texto, 1800) : old?.texto || '',
   };
 }
 async function canCreate(env, rank, tipo) {
@@ -361,7 +424,7 @@ async function auth(req, env) {
   if (!u) fail(401, 'La sesión ha caducado. Vuelve a entrar con Discord.');
   // Cada 15 min se vuelve a leer el rango desde Discord (si el bot ya está en el servidor).
   if (env.DISCORD_BOT_TOKEN && Date.now() - u.checked > 15 * MIN) {
-    const r = await fetch(`${API}/guilds/${env.GUILD_ID}/members/${u.id}`, { headers: { Authorization: 'Bot ' + env.DISCORD_BOT_TOKEN } });
+    const r = await fetch(`${env.DISCORD_API || API}/guilds/${env.GUILD_ID}/members/${u.id}`, { headers: { Authorization: 'Bot ' + env.DISCORD_BOT_TOKEN } });
     if (r.status === 404) {
       await env.DB.prepare('DELETE FROM sessions WHERE user_id=?1').bind(u.id).run();
       fail(403, 'Ya no estás en el servidor del regimiento.');
@@ -428,16 +491,21 @@ async function route(req, env, ctx) {
 
   if (p === '/interactions' && m === 'POST') return interactions(req, env, ctx);
 
+  // Lo único que se puede leer sin entrar: los textos de la portada
+  if (p === '/api/portada' && m === 'GET') return json(env, { portada: env.cfg.portada });
+
   if (!p.startsWith('/api/')) return json(env, { error: 'No encontrado' }, 404);
   const user = await auth(req, env);
   const body = m === 'POST' || m === 'PUT' ? await req.json().catch(() => ({})) : {};
 
   if (p === '/api/me' && m === 'GET') {
     return json(env, {
-      user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank, title: user.title || '', admin: !!user.admin },
+      user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank, title: user.title || '', admin: !!user.admin,
+        jefe: esJefe(user), editar: puedeEditar(env, user), escribir: puedeEscribir(env, user) },
       perms: await permsTable(env),
-      nombres: rankNames(env),
-      menciones: Object.keys(mentions(env)),
+      nombres: env.cfg.nombres,
+      menciones: env.cfg.menciones.map(x => x.n),
+      avisos: env.cfg.avisos,
       discord: !!(env.DISCORD_BOT_TOKEN && env.CHANNEL_ID),
     });
   }
@@ -460,10 +528,10 @@ async function route(req, env, ctx) {
     const ids = ts.map(() => rand(6));
     await env.DB.batch(ts.flatMap((t, i) => [
       env.DB.prepare(
-        `INSERT INTO activities (id,tipo,titulo,t,dur,region,min,max,voz,avisar,nota,r30,rep,creator_id,created,last_rep,min_sent,puestos,serie,cada,mapa,aportes,dir)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18,?19,?20,?21,?22)`
+        `INSERT INTO activities (id,tipo,titulo,t,dur,region,min,max,voz,avisar,nota,r30,rep,creator_id,created,last_rep,min_sent,puestos,serie,cada,mapa,aportes,dir,texto)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18,?19,?20,?21,?22,?23)`
       ).bind(ids[i], f.tipo, f.titulo, t, f.dur, f.region, f.min, f.max, f.voz, f.avisar, f.nota, f.r30, f.rep, user.id, now,
-        f.min <= 1 ? 1 : 0, JSON.stringify(f.puestos), serie, serie ? cada : '', JSON.stringify(f.mapa), JSON.stringify(f.aportes), JSON.stringify(f.dir)),
+        f.min <= 1 ? 1 : 0, JSON.stringify(f.puestos), serie, serie ? cada : '', JSON.stringify(f.mapa), JSON.stringify(f.aportes), JSON.stringify(f.dir), f.texto),
       env.DB.prepare('INSERT INTO signups (activity_id,user_id,created) VALUES (?1,?2,?3)').bind(ids[i], user.id, now),
     ]));
     const list = await getActivities(env, `a.id IN (${ids.map(() => '?').join(',')})`, ids);
@@ -475,15 +543,15 @@ async function route(req, env, ctx) {
   if ((mm = p.match(/^\/api\/actividades\/([a-f0-9]+)$/)) && m === 'PUT') {
     const a = await getActivity(env, mm[1]);
     if (!a || a.cancelled) fail(404, 'Esa actividad ya no existe.');
-    if (a.porId !== user.id && !['oficial', 'mando'].includes(user.rank)) fail(403, 'Solo quien la creó o un oficial puede editarla.');
+    if (a.porId !== user.id && !puedeEditar(env, user)) fail(403, 'Tu rango no puede editar las actividades de otros.');
     const f = await fields(env, user, body, a);
     const names = f.puestos.map(q => q.n);
     await env.DB.batch([
       env.DB.prepare(
-        `UPDATE activities SET tipo=?2,titulo=?3,t=?4,dur=?5,region=?6,min=?7,max=?8,voz=?9,avisar=?10,nota=?11,r30=?12,rep=?13,puestos=?14,mapa=?15,aportes=?16,dir=?17,
+        `UPDATE activities SET tipo=?2,titulo=?3,t=?4,dur=?5,region=?6,min=?7,max=?8,voz=?9,avisar=?10,nota=?11,r30=?12,rep=?13,puestos=?14,mapa=?15,aportes=?16,dir=?17,texto=?18,
          r30_sent=CASE WHEN t=?4 THEN r30_sent ELSE 0 END, closed=0 WHERE id=?1`
       ).bind(a.id, f.tipo, f.titulo, f.t, f.dur, f.region, f.min, f.max, f.voz, f.avisar, f.nota, f.r30, f.rep, JSON.stringify(f.puestos),
-        JSON.stringify(f.mapa), JSON.stringify(f.aportes), JSON.stringify(f.dir)),
+        JSON.stringify(f.mapa), JSON.stringify(f.aportes), JSON.stringify(f.dir), f.texto),
       env.DB.prepare(`DELETE FROM claims WHERE activity_id=?1 AND item NOT IN (SELECT value FROM json_each(?2))`)
         .bind(a.id, JSON.stringify(f.aportes.map(q => q.k + '|' + q.n))),
       env.DB.prepare(`UPDATE signups SET puesto='' WHERE activity_id=?1 AND puesto<>'' AND puesto NOT IN (SELECT value FROM json_each(?2))`)
@@ -520,7 +588,7 @@ async function route(req, env, ctx) {
   if ((mm = p.match(/^\/api\/actividades\/([a-f0-9]+)$/)) && m === 'DELETE') {
     const a = await getActivity(env, mm[1]);
     if (!a || a.cancelled) fail(404, 'Esa actividad ya no existe.');
-    if (a.porId !== user.id && !['oficial', 'mando'].includes(user.rank)) fail(403, 'Solo quien la creó o un oficial puede cancelarla.');
+    if (a.porId !== user.id && !puedeEditar(env, user)) fail(403, 'Tu rango no puede cancelar las actividades de otros.');
     const todas = url.searchParams.get('serie') === '1' && a.serie
       ? await getActivities(env, 'a.serie=?1 AND a.cancelled=0 AND a.t >= ?2', [a.serie, a.t])
       : [a];
@@ -547,7 +615,7 @@ async function route(req, env, ctx) {
   if ((mm = p.match(/^\/api\/recoleccion\/([a-f0-9]+)$/)) && m === 'DELETE') {
     const r = await env.DB.prepare('SELECT user_id FROM recoleccion WHERE id=?1').bind(mm[1]).first();
     if (!r) fail(404, 'Eso ya no está apuntado.');
-    if (r.user_id !== user.id && !['oficial', 'mando'].includes(user.rank)) fail(403, 'Solo quien lo apuntó o un oficial puede borrarlo.');
+    if (r.user_id !== user.id && !puedeEditar(env, user)) fail(403, 'Tu rango no puede borrar lo que apuntan otros.');
     await env.DB.prepare('DELETE FROM recoleccion WHERE id=?1').bind(mm[1]).run();
     return json(env, await recoleccion(env));
   }
@@ -571,11 +639,11 @@ async function route(req, env, ctx) {
       const q = await env.DB.prepare('DELETE FROM votos WHERE sugerencia_id=?1 AND user_id=?2 RETURNING user_id').bind(g.id, user.id).first();
       if (!q) await env.DB.prepare('INSERT OR IGNORE INTO votos (sugerencia_id,user_id) VALUES (?1,?2)').bind(g.id, user.id).run();
     } else if (!mm[2] && m === 'PUT') {
-      if (!user.admin) fail(403, 'Solo quien lleva la web cambia el estado.');
+      if (!esJefe(user)) fail(403, 'Solo el mando cambia el estado.');
       if (!ESTADOS.includes(body.estado)) fail(400, 'Estado no válido.');
       await env.DB.prepare('UPDATE sugerencias SET estado=?2, respuesta=?3 WHERE id=?1').bind(g.id, body.estado, str(body.respuesta, 300)).run();
     } else if (!mm[2] && m === 'DELETE') {
-      if (g.user_id !== user.id && !user.admin && user.rank !== 'mando') fail(403, 'Solo quien la escribió o el mando puede borrarla.');
+      if (g.user_id !== user.id && !esJefe(user)) fail(403, 'Solo quien la escribió o el mando puede borrarla.');
       await env.DB.batch([
         env.DB.prepare('DELETE FROM sugerencias WHERE id=?1').bind(g.id),
         env.DB.prepare('DELETE FROM votos WHERE sugerencia_id=?1').bind(g.id),
@@ -588,7 +656,7 @@ async function route(req, env, ctx) {
     return json(env, await estadisticas(env, dias));
   }
   if (p === '/api/permisos' && m === 'PUT') {
-    if (user.rank !== 'mando') fail(403, 'Solo el mando cambia los permisos.');
+    if (!esJefe(user)) fail(403, 'Solo el mando cambia los permisos.');
     const pin = body.perms || {};
     const rows = [];
     for (const r of RANKS.slice(0, 3)) for (const tp of pin[r] || []) if (TIPOS[tp]) rows.push([r, tp]);
@@ -598,7 +666,129 @@ async function route(req, env, ctx) {
     ]);
     return json(env, { perms: await permsTable(env) });
   }
+  if (p === '/api/mensajes' || p.startsWith('/api/mensajes/')) {
+    if (!puedeEscribir(env, user)) fail(403, 'Tu rango no puede escribir mensajes con el bot.');
+    if (p === '/api/mensajes' && m === 'GET') return json(env, { ...(await mensajes(env)), canales: await canalesPara(env) });
+    if (p === '/api/mensajes' && m === 'POST') return json(env, await enviar(env, user, body), 201);
+    if ((mm = p.match(/^\/api\/mensajes\/([a-f0-9]+)$/)) && m === 'DELETE') {
+      const x = await env.DB.prepare('SELECT * FROM mensajes WHERE id=?1').bind(mm[1]).first();
+      if (!x) fail(404, 'Ese mensaje ya no está.');
+      if (x.user_id !== user.id && !esJefe(user)) fail(403, 'Solo quien lo escribió o el mando puede borrarlo.');
+      if (!(await discord(env, 'DELETE', `/channels/${x.canal}/messages/${x.msg_id}`)) && await discord(env, 'GET', `/channels/${x.canal}/messages/${x.msg_id}`)) fail(502, 'Discord no ha dejado borrarlo. Prueba otra vez.');
+      await env.DB.prepare('DELETE FROM mensajes WHERE id=?1').bind(x.id).run();
+      return json(env, await mensajes(env));
+    }
+  }
+  if (p === '/api/ajustes' || p.startsWith('/api/ajustes/')) {
+    if (!esJefe(user)) fail(403, 'Los ajustes son solo para los altos cargos.');
+    if (p === '/api/ajustes' && m === 'GET') return json(env, await ajustes(env, user));
+    if ((mm = p.match(/^\/api\/ajustes\/([a-z]+)$/)) && m === 'PUT') {
+      const v = await validar(env, user, mm[1], body);
+      await env.DB.prepare('INSERT INTO ajustes (k,v,user_id,t) VALUES (?1,?2,?3,?4) ON CONFLICT(k) DO UPDATE SET v=?2, user_id=?3, t=?4')
+        .bind(mm[1], JSON.stringify(v), user.id, Date.now()).run();
+      // Al cambiar los rangos se vuelven a leer los de todo el mundo en cuanto entren
+      if (mm[1] === 'rangos') await env.DB.prepare('UPDATE users SET checked=0').run();
+      return json(env, await ajustes(await withConfig(env), user));
+    }
+  }
   return json(env, { error: 'No encontrado' }, 404);
+}
+
+// ---------- mensajes libres del bot ----------
+const canalesPara = async env => {
+  const l = await channelList(env);
+  return l && (env.cfg.pruebas ? l.filter(c => c.id === env.CHANNEL_ID) : l.filter(c => c.ok));
+};
+async function mensajes(env) {
+  const { results } = await env.DB.prepare(
+    'SELECT m.id, m.t, m.canal_n AS canal, m.texto, m.user_id AS porId, u.name AS por FROM mensajes m JOIN users u ON u.id=m.user_id ORDER BY m.t DESC LIMIT 20'
+  ).all();
+  return { mensajes: results, pruebas: env.cfg.pruebas };
+}
+async function enviar(env, user, body) {
+  const texto = str(body.texto, 1900), imagen = str(body.imagen, 500);
+  if (!texto) fail(400, 'Escribe el mensaje.');
+  if (imagen && !/^https:\/\/\S+$/.test(imagen)) fail(400, 'La imagen tiene que ser un enlace que empiece por https://');
+  const canales = await canalesPara(env);
+  if (!canales) fail(502, 'Discord no contesta. Prueba otra vez en un minuto.');
+  const c = canales.find(x => x.id === (env.cfg.pruebas ? env.CHANNEL_ID : String(body.canal)));
+  if (!c) fail(400, 'El bot no puede escribir en ese canal.');
+  const men = body.avisar ? await mentionId(env, String(body.avisar)) : '';
+  const r = await discord(env, 'POST', `/channels/${c.id}/messages`, {
+    content: (men ? `<@&${men}> ` : '') + texto,
+    allowed_mentions: men ? { roles: [men] } : { parse: [] },
+    ...(imagen ? { embeds: [{ image: { url: imagen } }] } : {}),
+  });
+  if (!r?.id) fail(502, 'Discord no ha aceptado el mensaje. Prueba otra vez.');
+  await env.DB.prepare('INSERT INTO mensajes (id,user_id,t,canal,canal_n,msg_id,texto) VALUES (?1,?2,?3,?4,?5,?6,?7)')
+    .bind(rand(6), user.id, Date.now(), c.id, c.name, r.id, texto).run();
+  return mensajes(env);
+}
+
+// ---------- panel de ajustes ----------
+async function ajustes(env, user) {
+  const [roles, canales, cambios] = await Promise.all([
+    roleList(env), channelList(env),
+    env.DB.prepare('SELECT a.k, a.t, u.name AS por FROM ajustes a JOIN users u ON u.id=a.user_id').all(),
+  ]);
+  const { cfg } = env;
+  const rangos = Object.fromEntries(RANKS.map(k => [k, []]));
+  for (const r of roles || []) { const i = rolLevel(env, r); if (i >= 0) rangos[RANKS[i]].push(r.id); }
+  return {
+    roles: roles && roles.map(({ id, name, men }) => ({ id, name, men })), canales,
+    rangos: { roles: rangos, defecto: cfg.defecto, nombres: cfg.nombres },
+    niveles: cfg.niveles, canal: cfg.canales, avisos: cfg.avisos, portada: cfg.portada,
+    menciones: cfg.menciones.map(x => ({ n: x.n, r: x.r && (roles || []).find(r => isRole(r, x.r))?.id || '' })),
+    pruebas: cfg.pruebas, canalPruebas: env.CHANNEL_ID, lleva: !!user.admin,
+    perms: await permsTable(env),
+    cambios: Object.fromEntries(cambios.results.map(c => [c.k, { t: c.t, por: c.por }])),
+  };
+}
+async function validar(env, user, k, b) {
+  const rol = async () => (await roleList(env)) || fail(502, 'Discord no contesta. Prueba otra vez en un minuto.');
+  if (k === 'rangos') {
+    const ids = new Set((await rol()).map(r => r.id)), vistos = new Set(), roles = {};
+    // De mayor a menor: si un rol viene repetido, se queda con el nivel más alto
+    for (const n of [...RANKS].reverse()) roles[n] = (Array.isArray(b.roles?.[n]) ? b.roles[n] : []).map(String).filter(i => ids.has(i) && !vistos.has(i) && vistos.add(i));
+    if (!roles.mando.length) fail(400, `Deja al menos un rol en ${env.cfg.nombres.mando}, o nadie podría cambiar los ajustes.`);
+    return {
+      roles, defecto: ['recluta', 'soldado'].includes(b.defecto) ? b.defecto : 'recluta',
+      nombres: Object.fromEntries(RANKS.map(n => [n, str(b.nombres?.[n], 20) || env.cfg.nombres[n]])),
+    };
+  }
+  if (k === 'niveles') {
+    const de = (v, d) => ['soldado', 'oficial', 'mando'].includes(v) ? v : d;
+    return { editar: de(b.editar, 'oficial'), mensajes: de(b.mensajes, 'mando') };
+  }
+  if (k === 'canales') {
+    const l = (await channelList(env)) || fail(502, 'Discord no contesta. Prueba otra vez en un minuto.');
+    const out = {};
+    for (const t of ['general', ...Object.keys(TIPOS)]) {
+      const id = String(b[t] || '');
+      if (!id) continue;
+      if (!l.some(c => c.id === id && c.ok)) fail(400, 'El bot no puede escribir en uno de esos canales.');
+      out[t] = id;
+    }
+    return out;
+  }
+  if (k === 'menciones') {
+    const ids = new Set((await rol()).map(r => r.id)), vistos = new Set();
+    return (Array.isArray(b.lista) ? b.lista : []).map(x => ({ n: '@' + str(x?.n, 29).replace(/^@+/, '').trim(), r: ids.has(String(x?.r)) ? String(x.r) : '' }))
+      .filter(x => x.n !== '@' && !vistos.has(x.n) && vistos.add(x.n)).slice(0, 15);
+  }
+  if (k === 'avisos') {
+    return { antes: [15, 30, 60].includes(+b.antes) ? +b.antes : 30, cada: [1, 2, 3, 6].includes(+b.cada) ? +b.cada : 1 };
+  }
+  if (k === 'portada') {
+    const discord = str(b.discord, 100);
+    if (discord && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/.test(discord)) fail(400, 'La invitación tiene que ser un enlace de Discord, como https://discord.gg/abc123');
+    return { lema: str(b.lema, 160), quienes: str(b.quienes, 1500), hacemos: str(b.hacemos, 600), unirse: str(b.unirse, 800), discord };
+  }
+  if (k === 'pruebas') {
+    if (!user.admin) fail(403, 'El modo pruebas solo lo cambia quien lleva la web.');
+    return b.on !== false;
+  }
+  return fail(404, 'Ese ajuste no existe.');
 }
 
 // ---------- botones del mensaje de Discord ----------
@@ -654,13 +844,13 @@ async function tick(env) {
       await refreshMessage(env, a);
       continue;
     }
-    if (a.r30 && !a.r30_sent && a.t > now && a.t - now <= 30 * MIN) {
+    if (a.r30 && !a.r30_sent && a.t > now && a.t - now <= env.cfg.avisos.antes * MIN) {
       await env.DB.prepare('UPDATE activities SET r30_sent=1 WHERE id=?1').bind(a.id).run();
       const falta = a.min - a.ids.length;
       await reply(env, a, `**${a.titulo}** empieza <t:${Math.floor(a.t / 1000)}:R>.${falta > 0 ? ` Aún faltan ${falta}.` : ''} ${a.ids.map(i => `<@${i}>`).join(' ')}`, { users: a.ids.slice(0, 100) });
       continue;
     }
-    if (a.rep && a.t > now && a.ids.length < a.min && now - a.last_rep >= HOUR) {
+    if (a.rep && a.t > now && a.ids.length < a.min && now - a.last_rep >= env.cfg.avisos.cada * HOUR) {
       await env.DB.prepare('UPDATE activities SET last_rep=?1 WHERE id=?2').bind(now, a.id).run();
       const men = mentionOf(a);
       await reply(env, a, `${men ? men + ' ' : ''}Aún faltan ${a.min - a.ids.length} para **${a.titulo}** (<t:${Math.floor(a.t / 1000)}:R>).`,

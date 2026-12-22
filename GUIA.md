@@ -104,7 +104,18 @@ Con `DEV_LOGIN=1` en `worker/.dev.vars`, `http://localhost:8787/dev-login?id=1&n
 - `img/logo*`, `favicon.png`, `icono.png`, `bot.png` y `portada.jpg` salen del logo del regimiento. `bot.png` es para el icono de la aplicación en Discord y `portada.jpg` es la imagen que sale al compartir el enlace.
 - Las insignias y escenas (`img/*.svg`) se dibujan con `python3 -I herramientas/insignias.py`.
 
+## Ajustes desde la web
+
+Los altos cargos (nivel Mando) tienen dos pestañas más en 1erbh.com:
+
+- **Ajustes:** qué roles de Discord dan cada nivel, qué puede crear y hacer cada nivel, canal de cada tipo de actividad, menciones, recordatorios y textos de la portada pública. Se ve quién hizo el último cambio de cada apartado.
+- **Mensajes:** escribir en Discord con el nombre del bot.
+
+Lo que se guarda ahí manda sobre los valores de `worker/wrangler.toml`, que solo son los de partida.
+
+**Modo pruebas:** mientras está activado, el bot solo publica en el canal `CHANNEL_ID` de `wrangler.toml` y no menciona a ningún rol, aunque en Ajustes ponga otra cosa. Solo lo quita quien lleva la web, en Ajustes.
+
 ## Quién lleva la web
 
-Quien tiene `admin = 1` en la tabla `users` puede cambiar el estado de las sugerencias. Se pone a mano, con el ID de Discord de la persona:
+Quien tiene `admin = 1` en la tabla `users` entra en Ajustes y Mensajes aunque su rango sea bajo, y es quien quita el modo pruebas. Se pone a mano, con el ID de Discord de la persona:
 `npx wrangler d1 execute tablon --remote --command "UPDATE users SET admin=1 WHERE id='ID'"`
