@@ -134,7 +134,7 @@ function account(){
  $('foot').textContent=LIVE?'Tablón del regimiento. Las actividades se comparten con todos y el bot las anuncia en Discord.':'Prototipo con actividades y nombres de ejemplo. Lo que cambies se guarda solo en tu navegador.';
  if(!LIVE){$('cuenta').innerHTML='';return}
  if(!U){$('cuenta').innerHTML='<button class="btn btn-discord" type="button" id="login">Entrar con Discord</button>';return}
- const av=/^https:\/\/cdn\.discordapp\.com\//.test(U.avatar||'')?`<img src="${esc(U.avatar)}" alt="">`:`<i>${esc((U.name||'?')[0].toUpperCase())}</i>`;
+ const av=/^https:\/\/cdn\.discordapp\.com\//.test(U.avatar||'')?`<img src="${esc(U.avatar)}" alt="">`:`<i>${esc(((U.name||'').replace(/^\s*\[[^\]]*\]\s*/,'')||'?')[0].toUpperCase())}</i>`;
  $('cuenta').innerHTML=`<button class="who" type="button" id="yo" aria-label="Tu cuenta">${av}<span><b>${esc(U.name)}</b><small>${esc(U.title||RN[U.rank]||U.rank)}</small></span></button>`;
 }
 function render(){
