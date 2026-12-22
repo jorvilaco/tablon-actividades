@@ -57,39 +57,43 @@ const mentions = env => parse(env.MENCIONES, {});
 const rankNames = env => ({ recluta: 'Recluta', soldado: 'Soldado', oficial: 'Oficial', mando: 'Mando', ...parse(env.NOMBRES_RANGO, {}) });
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 
-// Los roles se pueden poner por ID o por nombre; los nombres se buscan en el servidor con el bot.
+// Los roles se pueden poner por ID, por nombre o con un asterisco al final ("Oficial de *");
+// la lista y el orden se leen del servidor con el bot. Los separadores (»»--- Oficial ---««) no cuentan.
 const norm = s => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-let roleCache = { t: 0, map: null };
-async function roleIndex(env) {
-  if (roleCache.map && Date.now() - roleCache.t < 10 * MIN) return roleCache.map;
+let roleCache = { t: 0, list: null };
+async function roleList(env) {
+  if (roleCache.list && Date.now() - roleCache.t < 10 * MIN) return roleCache.list;
   const list = await discord(env, 'GET', `/guilds/${env.GUILD_ID}/roles`);
-  if (!list) return roleCache.map || new Map();
-  const map = new Map();
-  for (const r of list) { const k = norm(r.name); map.set(k, [...(map.get(k) || []), r.id]); }
-  roleCache = { t: Date.now(), map };
-  return map;
+  if (!list) return roleCache.list;
+  roleCache = {
+    t: Date.now(),
+    list: list.filter(r => !r.managed && !r.name.startsWith('»')).sort((a, b) => b.position - a.position)
+      .map(r => ({ id: r.id, name: r.name.trim(), k: norm(r.name) })),
+  };
+  return roleCache.list;
 }
-async function resolveRoles(env, names) {
-  const out = [];
-  for (const n of names || []) {
-    if (/^\d{15,}$/.test(String(n))) out.push(String(n));
-    else out.push(...((await roleIndex(env)).get(norm(n)) || []));
-  }
-  return out;
-}
+const isRole = (r, n) => /^\d{15,}$/.test(String(n)) ? r.id === String(n)
+  : String(n).trim().endsWith('*') ? r.k.startsWith(norm(n) + ' ') : r.k === norm(n);
 async function mentionId(env, avisar) {
   const v = mentions(env)[avisar];
   if (!v) return '';
-  return (await resolveRoles(env, [v]))[0] || '';
+  if (/^\d{15,}$/.test(v)) return v;
+  return ((await roleList(env)) || []).find(r => isRole(r, v))?.id || '';
 }
-// Devuelve el nivel de permisos (recluta/soldado/oficial/mando) y el nombre del rango más alto.
+// Devuelve el nivel de permisos (el más alto que den sus roles) y, como título, su rol de rango más alto en Discord.
+// null = no se ha podido leer la lista de roles.
 async function rankFromRoles(env, roles) {
-  const map = rolesMap(env);
-  let rank = null, title = '';
-  for (const k of RANKS) for (const n of map[k] || []) {
-    if ((await resolveRoles(env, [n])).some(id => roles.includes(id))) { rank = k; if (!/^\d+$/.test(n)) title = n; }
+  const list = await roleList(env);
+  if (!list) return null;
+  const map = rolesMap(env), mine = list.filter(r => roles.includes(r.id));
+  let lvl = -1, title = '';
+  for (const r of mine) {
+    const i = RANKS.findLastIndex(k => (map[k] || []).some(n => isRole(r, n)));
+    if (i < 0) continue;
+    if (!title) title = r.name;
+    lvl = Math.max(lvl, i);
   }
-  return { rank: rank || env.RANGO_POR_DEFECTO || 'recluta', title };
+  return { rank: RANKS[lvl] || env.RANGO_POR_DEFECTO || 'recluta', title };
 }
 function memberName(m) {
   return m.nick || m.user.global_name || m.user.username;
@@ -100,7 +104,10 @@ function memberAvatar(env, m) {
   return '';
 }
 async function saveMember(env, m) {
-  const u = { id: m.user.id, name: memberName(m), avatar: memberAvatar(env, m), ...(await rankFromRoles(env, m.roles || [])) };
+  let rk = await rankFromRoles(env, m.roles || []);
+  // Si Discord no contesta, se queda con el rango que ya tenía
+  if (!rk) rk = await env.DB.prepare('SELECT rank, title FROM users WHERE id=?1').bind(m.user.id).first() || { rank: env.RANGO_POR_DEFECTO || 'recluta', title: '' };
+  const u = { id: m.user.id, name: memberName(m), avatar: memberAvatar(env, m), rank: rk.rank, title: rk.title };
   await env.DB.prepare(
     'INSERT INTO users (id,name,avatar,rank,checked,title) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET name=?2, avatar=?3, rank=?4, checked=?5, title=?6'
   ).bind(u.id, u.name, u.avatar, u.rank, Date.now(), u.title).run();

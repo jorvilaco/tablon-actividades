@@ -24,10 +24,10 @@ DISCORD_PUBLIC_KEY = "d4537d2218679f1adc12ecce6dfecb9621b2fdb31344e02549eba7d5af
 # Modo desarrollador de Discord → clic derecho en el servidor → Copiar ID
 GUILD_ID = "721822132060946484"
 # Canal donde el bot publica las actividades → clic derecho → Copiar ID
-CHANNEL_ID = ""
+CHANNEL_ID = "1585033263364317285"   # #pruebas-tablon
 # Roles de Discord (por nombre o por ID) que dan cada nivel de permisos, de menor a mayor.
-# Manda el más alto. Los nombres se buscan en el servidor con el bot.
-RANGOS = '{"recluta":["Recluta"],"soldado":["Soldado Raso","Soldado Primero","Cabo"],"oficial":["Sargento","Teniente","Oficial"],"mando":["Subdirector de Logística","Director de Logística","Subdirector de Operaciones","Director de Operaciones"]}'
+# Manda el más alto. Los nombres se buscan en el servidor con el bot; "Oficial *" vale para todos los que empiezan así.
+RANGOS = '{"recluta":["Recluta"],"soldado":["Soldado Raso","Soldado Primero","Cabo"],"oficial":["Sargento","Teniente","Oficial *"],"mando":["General","Mariscal","Comandante","Director de *","Subdirector de *","Ingeniero Jefe"]}'
 # Rango para quien no tiene ninguno de esos roles
 RANGO_POR_DEFECTO = "recluta"
 # Nombre que se ve en la web para cada rango (opcional)
