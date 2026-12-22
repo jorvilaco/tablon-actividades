@@ -149,10 +149,17 @@ label.f input,label.f select,label.f textarea{font-weight:400;padding:9px 10px;m
 .pt{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-top:20px}
 .pt div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;grid-template-columns:92px minmax(0,1fr);gap:2px 14px;align-content:center}
 .pt img{grid-row:1/3;width:92px;height:auto;align-self:center}.pt h3{font-size:22px;align-self:end}.pt p{font-size:15px;color:var(--mute)}
-.po{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));margin-top:20px}
-.po div{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--oro);border-radius:12px;padding:14px 16px}
-.po h3{font-size:19px;margin-bottom:8px}.po ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
-.po li{font-size:15px;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--oro) 20%,transparent);overflow-wrap:anywhere}
+.honor{color:#f1efe8;border-top:5px solid var(--oro);background:#17273a url(img/rayos.svg) center top/cover no-repeat}
+.honor header{display:flex;align-items:center;gap:20px;margin-bottom:26px}.honor header img{width:clamp(96px,13vw,148px);height:auto;flex:none}
+.honor h2{font:400 clamp(30px,5vw,52px)/1.05 "Saira Stencil One",Impact,sans-serif}.honor header p{margin:8px 0 0;font-size:18px;color:#c3d0da;max-width:46ch}
+.honor ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
+.honor li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:18px;align-items:center;padding:18px 0;border-top:1px solid rgba(240,176,77,.32)}
+.honor li>svg{width:62px;height:auto;display:block}
+.honor h3{font-size:17px;color:var(--oro);margin:0 0 4px}.honor h3 em{font-style:normal;display:inline-block;color:#ff9c8e;margin-left:8px}
+.honor li p{margin:0;font:700 clamp(20px,2vw,24px)/1.35 var(--hd);display:flex;flex-wrap:wrap;gap:0 10px}
+.honor li p span{overflow-wrap:anywhere}.honor li p span:not(:last-child)::after{content:"";display:inline-block;width:7px;height:7px;margin-left:10px;vertical-align:.16em;background:var(--oro);transform:rotate(45deg)}
+@media(max-width:860px){.honor ol{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.honor header{gap:14px}.honor li{grid-template-columns:50px minmax(0,1fr);gap:14px;padding:14px 0}.honor li>svg{width:50px}}
 .pu{margin:0;padding:0;list-style:none;counter-reset:p;display:grid;gap:12px}
 .pu li{counter-increment:p;display:flex;gap:14px;align-items:center;font-size:18px}
 .pu li::before{content:counter(p);flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--oro);color:#13202f;font:700 21px/1 var(--hd)}
@@ -310,9 +317,14 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
 Aquí hay sitio para quien quiere primera línea y para quien prefiere conducir un camión, levantar una base o llevar una fábrica.</p></div><img src="img/casco.svg" alt=""></section>
   <section><h2>Qué hacemos</h2><p class="pi" id="p-hacemos">De todo lo que hace falta para ganar una guerra. Te apuntas a lo que te apetezca.</p><div class="pt"><div style="--c:var(--oro)"><img src="img/logistica.svg" alt=""><h3>Logística</h3><p>Trenes, camiones y barcos para que al frente no le falte de nada.</p></div><div style="--c:var(--oro)"><img src="img/recursos.svg" alt=""><h3>Recursos y farmeo</h3><p>Recoger material y refinarlo: de aquí sale todo lo demás.</p></div><div style="--c:var(--oro)"><img src="img/construccion.svg" alt=""><h3>Construcción</h3><p>Búnkeres, defensas y facilities que aguantan la guerra.</p></div><div style="--c:var(--oro)"><img src="img/partisanos.svg" alt=""><h3>Partisanos</h3><p>Grupos pequeños que cortan el suministro enemigo en su retaguardia.</p></div><div style="--c:var(--oro)"><img src="img/instruccion.svg" alt=""><h3>Instrucción</h3><p>Clases para aprender desde cero, con gente que tiene paciencia.</p></div><div style="--c:var(--oro)"><img src="img/operacion.svg" alt=""><h3>Operaciones</h3><p>Ataques y defensas coordinados con todo el batallón.</p></div></div></section>
   <section><h2>Cómo unirte</h2><ol class="pu" id="p-unirse"><li>Entra en nuestro Discord.</li><li>Preséntate y pide el alta como recluta.</li><li>Apúntate a una instrucción o a una actividad y ven a voz.</li></ol><div class="acts pb"><a class="btn pri p-dc" target="_blank" rel="noopener" hidden>Unirme en Discord</a><button type="button" class="btn" id="login2">Ya soy miembro: entrar al tablón</button></div></section>
-  <section id="p-ofi" hidden><h2>Nuestros oficiales</h2><p>Todas las generaciones, desde la primera.</p><div class="po" id="p-oficiales"></div></section>
  </div>
 </main>
+<section class="band honor" id="p-ofi" hidden>
+ <div class="wrap">
+  <header><img src="img/estadisticas.svg" alt=""><div><h2>Cuadro de honor</h2><p>Los oficiales que han levantado el batallón, generación a generación.</p></div></header>
+  <ol id="p-oficiales"></ol>
+ </div>
+</section>
 
 <main class="band" id="tab">
  <div class="wrap">
