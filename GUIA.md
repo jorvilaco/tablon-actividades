@@ -15,12 +15,12 @@ En https://discord.com/developers/applications → **New Application** → nombr
 2. **OAuth2 → Redirects**: añade
    `https://api.1erbh.com/callback`
 3. **Bot**: deja **Public Bot** activado hasta que el administrador del servidor lo haya invitado; con esa opción apagada solo puede invitarlo el dueño de la aplicación. Después, desactívalo.
-4. Los dos secretos se guardan en Cloudflare con tu terminal, desde la carpeta `worker/`.
+4. Los dos secretos se guardan en Cloudflare con tu terminal.
    Cada comando pide pegar el valor:
    - **OAuth2 → Client Secret → Reset Secret**, cópialo y ejecuta:
-     `npx wrangler secret put DISCORD_CLIENT_SECRET`
+     `npx -y wrangler@4 secret put DISCORD_CLIENT_SECRET --name tablon-actividades`
    - **Bot → Reset Token**, cópialo y ejecuta:
-     `npx wrangler secret put DISCORD_BOT_TOKEN`
+     `npx -y wrangler@4 secret put DISCORD_BOT_TOKEN --name tablon-actividades`
 
    No pegues estos dos valores en ningún chat ni en el código.
 
@@ -45,9 +45,9 @@ En la web se ve el rango real de cada persona (Cabo, Teniente…); el nivel solo
 
 ## 3. Invitar el bot (administrador del servidor)
 
-Enlace (cambia `APPLICATION_ID`):
+Enlace:
 
-`https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot&permissions=84992`
+`https://discord.com/oauth2/authorize?client_id=1585017108729823264&scope=bot&permissions=84992`
 
 Permisos que pide: ver el canal, enviar mensajes, insertar enlaces y leer el historial. Nada más.
 

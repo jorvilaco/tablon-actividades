@@ -19,8 +19,8 @@ crons = ["*/5 * * * *"]
 # Dirección de la web, con la barra final
 FRONTEND_URL = "https://1erbh.com/"
 # Discord Developer Portal → tu aplicación → General Information
-DISCORD_CLIENT_ID = ""
-DISCORD_PUBLIC_KEY = ""
+DISCORD_CLIENT_ID = "1585017108729823264"
+DISCORD_PUBLIC_KEY = "d4537d2218679f1adc12ecce6dfecb9621b2fdb31344e02549eba7d5afe28783"
 # Modo desarrollador de Discord → clic derecho en el servidor → Copiar ID
 GUILD_ID = "721822132060946484"
 # Canal donde el bot publica las actividades → clic derecho → Copiar ID
