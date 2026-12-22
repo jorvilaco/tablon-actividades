@@ -318,10 +318,10 @@ const FIELDS=['f-plant','f-titulo','f-tipo','f-region','f-cuando','f-dur','f-min
 const val=e=>e.type==='checkbox'?e.checked:e.value;
 function setv(id,v){const e=$(id);if(e.type==='checkbox')e.checked=!!v;else e.value=v??''}
 const pTxt=ps=>(ps||[]).map(q=>`${q.n} ${q.c}`).join('\n');
-function pParse(s){const seen=new Set();return String(s||'').split('\n').map(l=>{const m=l.trim().match(/^(.+?)\s*[x×:]?\s*(\d+)?$/);return m?{n:m[1].trim().slice(0,30),c:Math.min(9999,Math.max(1,+m[2]||1))}:null}).filter(q=>q&&q.n&&!seen.has(q.n)&&seen.add(q.n)).slice(0,8)}
+function pParse(s){const seen=new Set();return String(s||'').split('\n').map(l=>{const m=l.trim().match(/^(.+?)\s*[x×:]?\s*(\d+)?$/);return m?{n:m[1].trim().slice(0,60),c:Math.min(9999,Math.max(1,+m[2]||1))}:null}).filter(q=>q&&q.n&&!seen.has(q.n)&&seen.add(q.n)).slice(0,8)}
 let EDIT='',MM='e';
 const aTxt=(l,k)=>(l||[]).filter(q=>q.k===k).map(q=>`${q.n} ${q.c}`).join('\n');
-const aParse=(s,k)=>pParse(s.replace(/^(.*?)\s*[x×:]?\s*(\d+)\s*$/gm,(m,n,c)=>`${n} ${Math.min(9999,+c)}`)).map(q=>({k,n:q.n.slice(0,30),c:q.c}));
+const aParse=(s,k)=>pParse(s.replace(/^(.*?)\s*[x×:]?\s*(\d+)\s*$/gm,(m,n,c)=>`${n} ${Math.min(9999,+c)}`)).map(q=>({k,n:q.n.slice(0,60),c:q.c}));
 function fmap(){try{return JSON.parse($('f-mapa').value)||{}}catch(e){return {}}}
 function drawFormMap(){
  const m=fmap(),reg=regOf($('f-region').value);
@@ -377,6 +377,41 @@ function openForm(urgent,draft,edit){
 function snap(){S.draft=$('dlg').open?{...Object.fromEntries(FIELDS.map(id=>[id,val($(id))])),_edit:EDIT}:null;save()}
 
 $('frm').addEventListener('input',e=>{if(e.target.id==='f-tipo'&&!EDIT){fillActs();if(!$('f-titulo').value||$('f-titulo').value===AUTO)applyPlant(0);else setv('f-plant','-1')}if(e.target.id==='f-plant')applyPlant(+e.target.value);if(e.target.id==='f-region'){setv('f-mapa','{}');drawFormMap()}warn();snap()});
+// ---------- lista de vehículos y objetos ----------
+const OBJ=window.OBJETOS||{veh:[],mat:[]},MAXL=8;
+const nrm=s=>String(s).toLowerCase().normalize('NFD').replace(/[^a-z0-9ñ. ]/g,'');
+let CK='veh',CPARA='';
+function catSel(){return new Map(pParse(CPARA?$(CPARA).value:'').map(q=>[q.n,q.c]))}
+function catDraw(){
+ const q=nrm($('cat-q').value).split(' ').filter(Boolean),col=$('cat-c').checked,sel=catSel(),abre=$('cat-l').dataset.k===CK?new Set([...$('cat-l').querySelectorAll('details[open]')].map(d=>d.dataset.g)):new Set();
+ $('cat-k').querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.ck===CK)});$('cat-k').hidden=!!CPARA;
+ $('cat-t').textContent=!CPARA?'Vehículos y objetos':CK==='veh'?'Elegir vehículos':'Elegir material';
+ let tot=0;
+ const h=(OBJ[CK]||[]).map(g=>{
+  const l=g.l.filter(o=>(col||o.b!=='C')&&q.every(w=>nrm([o.n,o.en||'',g.g,o.d||''].join(' ')).includes(w)));if(!l.length)return '';tot+=l.length;
+  const n=l.filter(o=>sel.has(o.n)).length;
+  return `<details data-g="${esc(g.g)}"${q.length||abre.has(g.g)?' open':''}><summary>${esc(g.g)} <small>${l.length}${n?` · ${n} ${n===1?'elegido':'elegidos'}`:''}</small></summary>${l.map(o=>`<div class="orow"><span>${esc(o.n)}${o.b==='C'?' <em>colonial</em>':''}<small>${[o.en,o.d,o.c&&`caja de ${o.c}`].filter(Boolean).map(esc).join(' · ')}</small></span>${CPARA?`<span class="qty" data-n="${esc(o.n)}" data-s="${CK==='mat'&&o.c||1}"><button type="button" data-q="-1" aria-label="Quitar ${esc(o.n)}">−</button><input type="number" min="0" max="9999" value="${sel.get(o.n)||0}" aria-label="Cantidad de ${esc(o.n)}"><button type="button" data-q="1" aria-label="Añadir ${esc(o.n)}">+</button></span>`:''}</div>`).join('')}</details>`}).join('');
+ $('cat-l').dataset.k=CK;$('cat-l').innerHTML=h||'<p class="hint">No hay nada con ese nombre.</p>';
+ catMsg(CPARA?`${sel.size} de ${MAXL} elegidos.${CK==='mat'?' El botón + suma una caja.':''}`:`${tot} en la lista. Actualización ${OBJ.v||''} de Foxhole.`);
+}
+const catMsg=s=>{$('cat-m').textContent=s};
+function catOpen(k,para){CK=k;CPARA=para||'';$('cat-q').value='';$('cat-l').dataset.k='';$('cat').showModal();catDraw();$('cat-l').scrollTop=0}
+function catSet(box,c){
+ const sel=catSel(),n=box.dataset.n;c=Math.min(9999,Math.max(0,Math.floor(c)||0));
+ if(c&&!sel.has(n)&&sel.size>=MAXL){box.querySelector('input').value=0;catMsg(`Ya hay ${MAXL} elegidos, que es el máximo. Quita alguno para añadir otro.`);return}
+ if(c)sel.set(n,c);else sel.delete(n);
+ box.querySelector('input').value=c;setv(CPARA,[...sel].map(([a,b])=>`${a} ${b}`).join('\n'));snap();
+ catMsg(`${sel.size} de ${MAXL} elegidos.`);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-lista]');if(b)catOpen(b.dataset.lista,b.dataset.para)});
+$('cat').addEventListener('click',e=>{
+ const k=e.target.closest('[data-ck]');if(k){CK=k.dataset.ck;catDraw();return}
+ const b=e.target.closest('[data-q]');if(b){const x=b.parentNode;catSet(x,+x.querySelector('input').value+b.dataset.q*x.dataset.s)}
+});
+$('cat-l').addEventListener('change',e=>{const x=e.target.closest('.qty');if(x)catSet(x,+e.target.value)});
+$('cat-q').addEventListener('input',catDraw);$('cat-c').addEventListener('change',catDraw);
+$('cat-ok').addEventListener('click',()=>$('cat').close());
+
 $('f-map').addEventListener('click',e=>{
  const box=e.target.closest('#fm');if(!box)return;const reg=regOf($('f-region').value);if(!reg)return;
  const r=box.getBoundingClientRect(),p={x:+((e.clientX-r.left)/r.width).toFixed(4),y:+((e.clientY-r.top)/r.height).toFixed(4)};

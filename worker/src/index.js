@@ -252,7 +252,7 @@ async function fields(env, user, body, old) {
   if (body.mapa) { const e = pt(body.mapa.e), d = pt(body.mapa.d); if (e) mapa.e = e; if (d) mapa.d = d; }
   const seen2 = new Set();
   const aportes = (Array.isArray(body.aportes) ? body.aportes : []).map(q => ({
-    k: q && q.k === 'veh' ? 'veh' : 'mat', n: str(q && q.n, 30), c: Math.min(9999, Math.max(1, Math.floor(Number(q && q.c) || 1))),
+    k: q && q.k === 'veh' ? 'veh' : 'mat', n: str(q && q.n, 60), c: Math.min(9999, Math.max(1, Math.floor(Number(q && q.c) || 1))),
   })).filter(q => q.n && !seen2.has(q.k + '|' + q.n) && seen2.add(q.k + '|' + q.n)).slice(0, 16);
   return {
     mapa, aportes,

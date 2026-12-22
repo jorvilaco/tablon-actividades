@@ -72,6 +72,16 @@ y sube el cambio a GitHub.
 
 Al entrar con Discord, el servidor lee los roles de la persona en el servidor del regimiento y le asigna el rango más alto que tenga (`RANGOS` en `wrangler.toml`). Para leer los nombres de los roles hace falta que el bot ya esté en el servidor; hasta entonces todos entran como Recluta. Se vuelve a comprobar cada 15 minutos, así que si alguien asciende o se va del servidor, la web lo sabe sin que haga nada. El rango se comprueba siempre en el servidor, nunca en el navegador, y no se puede falsear.
 
+## Listas de vehículos y objetos
+
+`objetos.js` lo genera `herramientas/catalogo.py` con los datos extraídos del juego (github.com/C1ach0/fde), contrastados con foxhole.wiki.gg. Cuando salga una actualización del juego:
+
+```
+python3 -I herramientas/catalogo.py /tmp/foxhole 69
+```
+
+(cambia 69 por el número nuevo). Si aparece un vehículo u objeto que no conoce, lo avisa para traducirlo en ese archivo. Las actividades de cada categoría están en `actividades.js`.
+
 ## Probar en local
 
 ```
