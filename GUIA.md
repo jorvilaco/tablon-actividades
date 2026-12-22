@@ -24,16 +24,24 @@ En https://discord.com/developers/applications → **New Application** → nombr
 
    No pegues estos dos valores en ningún chat ni en el código.
 
-## 2. Copiar los ID del servidor (Jorge)
+## 2. Copiar el ID del canal (Jorge)
 
 En Discord: **Ajustes de usuario → Avanzado → Modo desarrollador**. Luego, con clic derecho → **Copiar ID**:
 
-- el **servidor** del regimiento;
-- el **canal** donde el bot publicará las actividades;
-- los **roles** que corresponden a Recluta, Soldado, Oficial y Mando (clic derecho sobre el rol en el perfil de alguien que lo tenga);
-- los **roles a los que se podrá avisar** (Logística, Constructores…), si se quieren menciones reales.
+- el **canal** donde el bot publicará las actividades (lo mejor es uno nuevo, por ejemplo #actividades).
 
 Con el Application ID, la Public Key y estos ID se rellena `worker/wrangler.toml` y se vuelve a desplegar (`npx wrangler deploy`).
+
+Los roles **no hace falta copiarlos por ID**: en `RANGOS` y `MENCIONES` se pueden poner por nombre, y el bot los busca en el servidor. Ya está puesto el ID del servidor del 1erBH (`721822132060946484`) y este reparto, a confirmar con el mando:
+
+| Nivel en la web | Roles de Discord |
+|---|---|
+| Recluta | Recluta |
+| Tropa | Soldado Raso, Soldado Primero, Cabo |
+| Oficiales | Sargento, Teniente, Oficial |
+| Mando | Directores y subdirectores de Operaciones y de Logística |
+
+En la web se ve el rango real de cada persona (Cabo, Teniente…); el nivel solo decide qué puede crear.
 
 ## 3. Invitar el bot (administrador del servidor)
 
@@ -62,7 +70,7 @@ y sube el cambio a GitHub.
 
 ## Cómo funciona el rango
 
-Al entrar con Discord, el servidor lee los roles de la persona en el servidor del regimiento y le asigna el rango más alto que tenga (`RANGOS` en `wrangler.toml`). Se vuelve a comprobar cada 15 minutos, así que si alguien asciende o se va del servidor, la web lo sabe sin que haga nada. El rango se comprueba siempre en el servidor, nunca en el navegador, y no se puede falsear.
+Al entrar con Discord, el servidor lee los roles de la persona en el servidor del regimiento y le asigna el rango más alto que tenga (`RANGOS` en `wrangler.toml`). Para leer los nombres de los roles hace falta que el bot ya esté en el servidor; hasta entonces todos entran como Recluta. Se vuelve a comprobar cada 15 minutos, así que si alguien asciende o se va del servidor, la web lo sabe sin que haga nada. El rango se comprueba siempre en el servidor, nunca en el navegador, y no se puede falsear.
 
 ## Probar en local
 

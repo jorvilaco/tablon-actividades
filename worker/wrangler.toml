@@ -19,16 +19,17 @@ FRONTEND_URL = "https://jorvilaco.github.io/tablon-actividades/"
 DISCORD_CLIENT_ID = ""
 DISCORD_PUBLIC_KEY = ""
 # Modo desarrollador de Discord → clic derecho en el servidor → Copiar ID
-GUILD_ID = ""
+GUILD_ID = "721822132060946484"
 # Canal donde el bot publica las actividades → clic derecho → Copiar ID
 CHANNEL_ID = ""
-# ID de los roles de Discord que dan cada rango en la web (de menor a mayor; manda el más alto)
-RANGOS = '{"recluta":[],"soldado":[],"oficial":[],"mando":[]}'
+# Roles de Discord (por nombre o por ID) que dan cada nivel de permisos, de menor a mayor.
+# Manda el más alto. Los nombres se buscan en el servidor con el bot.
+RANGOS = '{"recluta":["Recluta"],"soldado":["Soldado Raso","Soldado Primero","Cabo"],"oficial":["Sargento","Teniente","Oficial"],"mando":["Subdirector de Logística","Director de Logística","Subdirector de Operaciones","Director de Operaciones"]}'
 # Rango para quien no tiene ninguno de esos roles
 RANGO_POR_DEFECTO = "recluta"
 # Nombre que se ve en la web para cada rango (opcional)
-NOMBRES_RANGO = '{"recluta":"Recluta","soldado":"Soldado","oficial":"Oficial","mando":"Mando"}'
-# Opciones de "Avisar a" y el ID del rol de Discord al que menciona cada una ("" = sin mención real)
+NOMBRES_RANGO = '{"recluta":"Recluta","soldado":"Tropa","oficial":"Oficiales","mando":"Mando"}'
+# Opciones de "Avisar a" y el rol de Discord (nombre o ID) al que menciona cada una ("" = sin mención real)
 MENCIONES = '{"@Regimiento":"","@Logística":"","@Constructores":"","@Reclutas":"","@Partisanos":""}'
 
 # Secretos (no van aquí; se ponen con wrangler secret put):

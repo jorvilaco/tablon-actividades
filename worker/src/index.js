@@ -57,11 +57,39 @@ const mentions = env => parse(env.MENCIONES, {});
 const rankNames = env => ({ recluta: 'Recluta', soldado: 'Soldado', oficial: 'Oficial', mando: 'Mando', ...parse(env.NOMBRES_RANGO, {}) });
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 
-function rankFromRoles(env, roles) {
+// Los roles se pueden poner por ID o por nombre; los nombres se buscan en el servidor con el bot.
+const norm = s => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+let roleCache = { t: 0, map: null };
+async function roleIndex(env) {
+  if (roleCache.map && Date.now() - roleCache.t < 10 * MIN) return roleCache.map;
+  const list = await discord(env, 'GET', `/guilds/${env.GUILD_ID}/roles`);
+  if (!list) return roleCache.map || new Map();
+  const map = new Map();
+  for (const r of list) { const k = norm(r.name); map.set(k, [...(map.get(k) || []), r.id]); }
+  roleCache = { t: Date.now(), map };
+  return map;
+}
+async function resolveRoles(env, names) {
+  const out = [];
+  for (const n of names || []) {
+    if (/^\d{15,}$/.test(String(n))) out.push(String(n));
+    else out.push(...((await roleIndex(env)).get(norm(n)) || []));
+  }
+  return out;
+}
+async function mentionId(env, avisar) {
+  const v = mentions(env)[avisar];
+  if (!v) return '';
+  return (await resolveRoles(env, [v]))[0] || '';
+}
+// Devuelve el nivel de permisos (recluta/soldado/oficial/mando) y el nombre del rango más alto.
+async function rankFromRoles(env, roles) {
   const map = rolesMap(env);
-  let r = null;
-  for (const k of RANKS) if ((map[k] || []).some(id => roles.includes(String(id)))) r = k;
-  return r || env.RANGO_POR_DEFECTO || 'recluta';
+  let rank = null, title = '';
+  for (const k of RANKS) for (const n of map[k] || []) {
+    if ((await resolveRoles(env, [n])).some(id => roles.includes(id))) { rank = k; if (!/^\d+$/.test(n)) title = n; }
+  }
+  return { rank: rank || env.RANGO_POR_DEFECTO || 'recluta', title };
 }
 function memberName(m) {
   return m.nick || m.user.global_name || m.user.username;
@@ -72,10 +100,10 @@ function memberAvatar(env, m) {
   return '';
 }
 async function saveMember(env, m) {
-  const u = { id: m.user.id, name: memberName(m), avatar: memberAvatar(env, m), rank: rankFromRoles(env, m.roles || []) };
+  const u = { id: m.user.id, name: memberName(m), avatar: memberAvatar(env, m), ...(await rankFromRoles(env, m.roles || [])) };
   await env.DB.prepare(
-    'INSERT INTO users (id,name,avatar,rank,checked) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET name=?2, avatar=?3, rank=?4, checked=?5'
-  ).bind(u.id, u.name, u.avatar, u.rank, Date.now()).run();
+    'INSERT INTO users (id,name,avatar,rank,checked,title) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET name=?2, avatar=?3, rank=?4, checked=?5, title=?6'
+  ).bind(u.id, u.name, u.avatar, u.rank, Date.now(), u.title).run();
   return u;
 }
 
@@ -98,16 +126,15 @@ async function discord(env, method, path, body) {
   }
   return null;
 }
-function mentionOf(env, avisar) {
-  const id = mentions(env)[avisar];
-  return id ? `<@&${id}>` : '';
+function mentionOf(a) {
+  return a._men ? `<@&${a._men}>` : '';
 }
 function messageFor(env, a, { ping = false } = {}) {
   const [tn, color] = TIPOS[a.tipo] || ['Actividad', 0x888888];
   const n = a.ids.length, falta = a.min - n, now = Date.now();
   const ended = a.cancelled || now > a.t + a.dur * MIN;
   const sec = Math.floor(a.t / 1000);
-  const men = mentionOf(env, a.avisar);
+  const men = mentionOf(a);
   let head;
   if (a.cancelled) head = `~~${a.titulo}~~ se ha cancelado.`;
   else if (ended) head = `**${a.titulo}** ha terminado.`;
@@ -115,7 +142,7 @@ function messageFor(env, a, { ping = false } = {}) {
   else head = `**${a.titulo}** ya tiene el mínimo de gente.`;
   const msg = {
     content: (men && !ended ? men + ' ' : '') + head,
-    allowed_mentions: ping && men ? { roles: [mentions(env)[a.avisar]] } : { parse: [] },
+    allowed_mentions: ping && men ? { roles: [a._men] } : { parse: [] },
     embeds: [{
       title: a.titulo,
       url: env.FRONTEND_URL,
@@ -166,28 +193,30 @@ async function reply(env, a, content, allowed) {
 // ---------- datos ----------
 async function getActivities(env, where, binds) {
   const { results: acts } = await env.DB.prepare(
-    `SELECT a.*, u.name AS por, u.rank AS rango FROM activities a LEFT JOIN users u ON u.id=a.creator_id WHERE ${where} ORDER BY a.t`
+    `SELECT a.*, u.name AS por, u.rank AS rango, u.title AS rtitle FROM activities a LEFT JOIN users u ON u.id=a.creator_id WHERE ${where} ORDER BY a.t`
   ).bind(...binds).all();
   if (!acts.length) return [];
   const ids = acts.map(a => a.id);
   const { results: ss } = await env.DB.prepare(
     `SELECT s.activity_id, u.id, u.name FROM signups s JOIN users u ON u.id=s.user_id WHERE s.activity_id IN (${ids.map(() => '?').join(',')}) ORDER BY s.created`
   ).bind(...ids).all();
+  const avis = {};
+  for (const a of acts) if (!(a.avisar in avis)) avis[a.avisar] = await mentionId(env, a.avisar);
   return acts.map(a => {
     const mine = ss.filter(s => s.activity_id === a.id);
     return {
       id: a.id, tipo: a.tipo, titulo: a.titulo, t: a.t, dur: a.dur, region: a.region, min: a.min, max: a.max,
       voz: a.voz, avisar: a.avisar, nota: a.nota, r30: !!a.r30, rep: !!a.rep, cancelled: !!a.cancelled,
-      por: a.por || '—', porId: a.creator_id, rango: a.rango || '',
+      por: a.por || '—', porId: a.creator_id, rango: a.rango || '', rtitulo: a.rtitle || '',
       gente: mine.map(s => s.name), ids: mine.map(s => s.id),
-      msg_id: a.msg_id, min_sent: a.min_sent, r30_sent: a.r30_sent, last_rep: a.last_rep, closed: a.closed,
+      _men: avis[a.avisar], msg_id: a.msg_id, min_sent: a.min_sent, r30_sent: a.r30_sent, last_rep: a.last_rep, closed: a.closed,
     };
   });
 }
 async function getActivity(env, id) {
   return (await getActivities(env, 'a.id=?1', [id]))[0] || null;
 }
-const pub = a => { const { msg_id, min_sent, r30_sent, last_rep, closed, ...p } = a; return p; };
+const pub = a => { const { _men, msg_id, min_sent, r30_sent, last_rep, closed, ...p } = a; return p; };
 
 async function canCreate(env, rank, tipo) {
   if (rank === 'mando') return true;
@@ -305,7 +334,7 @@ async function route(req, env, ctx) {
 
   if (p === '/api/me' && m === 'GET') {
     return json(env, {
-      user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank },
+      user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank, title: user.title || '' },
       perms: await permsTable(env),
       nombres: rankNames(env),
       menciones: Object.keys(mentions(env)),
@@ -438,9 +467,9 @@ async function tick(env) {
     }
     if (a.rep && a.t > now && a.ids.length < a.min && now - a.last_rep >= HOUR) {
       await env.DB.prepare('UPDATE activities SET last_rep=?1 WHERE id=?2').bind(now, a.id).run();
-      const men = mentionOf(env, a.avisar);
+      const men = mentionOf(a);
       await reply(env, a, `${men ? men + ' ' : ''}Aún faltan ${a.min - a.ids.length} para **${a.titulo}** (<t:${Math.floor(a.t / 1000)}:R>).`,
-        men ? { roles: [mentions(env)[a.avisar]] } : undefined);
+        men ? { roles: [a._men] } : undefined);
     }
   }
 }

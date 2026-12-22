@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   avatar TEXT NOT NULL DEFAULT '',
   rank TEXT NOT NULL,           -- recluta | soldado | oficial | mando
+  title TEXT NOT NULL DEFAULT '', -- nombre del rango en Discord (Cabo, Teniente…)
   checked INTEGER NOT NULL DEFAULT 0
 );
 

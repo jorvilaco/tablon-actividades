@@ -128,7 +128,7 @@ function account(){
  if(!LIVE){$('cuenta').innerHTML='';return}
  if(!U){$('cuenta').innerHTML='<button class="btn dc" type="button" id="login">Entrar con Discord</button>';return}
  const av=/^https:\/\/cdn\.discordapp\.com\//.test(U.avatar||'')?`<img src="${esc(U.avatar)}" alt="">`:`<i>${esc((U.name||'?')[0].toUpperCase())}</i>`;
- $('cuenta').innerHTML=`<button class="who" type="button" id="yo" aria-label="Tu cuenta">${av}<span><b>${esc(U.name)}</b><small>${esc(RN[U.rank]||U.rank)}</small></span></button>`;
+ $('cuenta').innerHTML=`<button class="who" type="button" id="yo" aria-label="Tu cuenta">${av}<span><b>${esc(U.name)}</b><small>${esc(U.title||RN[U.rank]||U.rank)}</small></span></button>`;
 }
 function render(){
  account();
@@ -161,7 +161,7 @@ function card(a){
  return `<article class="card${S.sel===a.id?' sel':''}${isEnd(a)?' fin':''}" style="--c:${ty.c}" data-id="${esc(a.id)}">
  <div class="row"><span class="tag">${ty.n}</span><span class="st ${cl}">${esc(st)}</span></div>
  <h3>${esc(a.titulo)}</h3>
- <div class="meta"><span><b>${esc(when(a))}</b></span><span>${esc(a.region)}</span>${a.voz?`<span>Voz: ${esc(a.voz)}</span>`:''}<span>Por ${esc(a.por)}${RN[a.rango]?' · '+esc(RN[a.rango]):''}</span></div>
+ <div class="meta"><span><b>${esc(when(a))}</b></span><span>${esc(a.region)}</span>${a.voz?`<span>Voz: ${esc(a.voz)}</span>`:''}<span>Por ${esc(a.por)}${a.rtitulo||RN[a.rango]?' · '+esc(a.rtitulo||RN[a.rango]):''}</span></div>
  ${a.nota?`<p class="nota">${esc(a.nota)}</p>`:''}
  <div><div class="prog${n>=a.min?' ok':''}"><i style="width:${Math.min(100,n/cap*100)}%"></i><s style="left:calc(${a.min/cap*100}% - 1px)" title="Mínimo"></s></div>
  <div class="cnt"><b>${n}</b> apuntados · mínimo ${a.min}${a.max?' · máximo '+a.max:''}</div></div>
@@ -257,7 +257,7 @@ $('frm').addEventListener('submit',async e=>{
 
 // ---------- cuenta ----------
 function showAccount(){
- $('infob').innerHTML=`<h2>${esc(U.name)}</h2><p>Rango en la web: <b>${esc(RN[U.rank]||U.rank)}</b>. Sale de tus roles en el servidor de Discord y se vuelve a comprobar cada pocos minutos.</p><div class="fa"><button class="btn" type="button" id="icerrar">Cerrar</button><button class="btn pri" type="button" id="isalir">Cerrar sesión</button></div>`;
+ $('infob').innerHTML=`<h2>${esc(U.name)}</h2><p>Rango: <b>${esc(U.title||RN[U.rank])}</b> · permisos de nivel <b>${esc(RN[U.rank]||U.rank)}</b>. Sale de tus roles en el servidor de Discord y se vuelve a comprobar cada pocos minutos.</p><div class="fa"><button class="btn" type="button" id="icerrar">Cerrar</button><button class="btn pri" type="button" id="isalir">Cerrar sesión</button></div>`;
  $('info').showModal();
 }
 async function logout(){
