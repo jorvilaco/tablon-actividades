@@ -133,7 +133,7 @@ function account(){
  $('reset').hidden=LIVE;
  $('foot').textContent=LIVE?'Tablón del regimiento. Las actividades se comparten con todos y el bot las anuncia en Discord.':'Prototipo con actividades y nombres de ejemplo. Lo que cambies se guarda solo en tu navegador.';
  if(!LIVE){$('cuenta').innerHTML='';return}
- if(!U){$('cuenta').innerHTML='<button class="btn dc" type="button" id="login">Entrar con Discord</button>';return}
+ if(!U){$('cuenta').innerHTML='<button class="btn btn-discord" type="button" id="login">Entrar con Discord</button>';return}
  const av=/^https:\/\/cdn\.discordapp\.com\//.test(U.avatar||'')?`<img src="${esc(U.avatar)}" alt="">`:`<i>${esc((U.name||'?')[0].toUpperCase())}</i>`;
  $('cuenta').innerHTML=`<button class="who" type="button" id="yo" aria-label="Tu cuenta">${av}<span><b>${esc(U.name)}</b><small>${esc(U.title||RN[U.rank]||U.rank)}</small></span></button>`;
 }
@@ -142,7 +142,7 @@ function render(){
  if(LIVE&&!U){
   $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=true;$('cal').hidden=true;$('lista').hidden=false;
   $('nueva').disabled=$('manos').disabled=true;
-  $('lista').innerHTML=`<div class="gate"><h3>Entra con tu cuenta de Discord</h3><p>El tablón es solo para el regimiento. Al entrar se lee tu rango en el servidor de Discord y es el mismo que tendrás aquí.</p><button class="btn dc" type="button" id="login2">Entrar con Discord</button></div>`;
+  $('lista').innerHTML=`<div class="gate"><h3>Entra con tu cuenta de Discord</h3><p>El tablón es solo para el regimiento. Al entrar se lee tu rango en el servidor de Discord y es el mismo que tendrás aquí.</p><button class="btn btn-discord" type="button" id="login2">Entrar con Discord</button></div>`;
   $('preview').innerHTML='<div class="empty">Aquí verás cómo queda el aviso del bot.</div>';
   perms();save();return;
  }
