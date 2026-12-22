@@ -194,7 +194,7 @@ function mapHTML(region,mapa,o={}){
  const pc=v=>(v*100).toFixed(2)+'%',tag=o.btn?'button':'div';
  const towns=reg.t.map(([t,x,y,mj])=>`<span class="tw ${mj?'mj':'mn'}" style="left:${pc(x)};top:${pc(y)}">${esc(t)}</span>`).join('');
  const e=mapa?.e,d=mapa?.d;
- const line=e&&d?`<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="${e.x*100}" y1="${e.y*100}" x2="${d.x*100}" y2="${d.y*100}" stroke="#e0661b" stroke-width="0.8" stroke-dasharray="2 1.5" vector-effect="non-scaling-stroke" style="stroke-width:3px"/></svg>`:'';
+ const line=e&&d?`<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="${e.x*100}" y1="${e.y*100}" x2="${d.x*100}" y2="${d.y*100}" stroke="#c23a2b" stroke-width="0.8" stroke-dasharray="2 1.5" vector-effect="non-scaling-stroke" style="stroke-width:3px"/></svg>`:'';
  const pin=(p,k,l)=>p?`<span class="pin ${k}" style="left:${pc(p.x)};top:${pc(p.y)}"><b>${l}</b><i></i></span>`:'';
  return `<${tag} ${o.btn?`type="button" data-d="${esc(o.btn)}" aria-label="Ver el mapa en grande"`:''} class="map${o.small?' sm':''}${o.pick?' pick':''}" ${o.id?`id="${o.id}"`:''} style="aspect-ratio:1/${reg.r}"><img src="mapas/${esc(reg.id)}.webp" alt="Mapa de ${esc(reg.n)}" draggable="false">${towns}<span class="rn">${esc(reg.n)}</span>${line}${pin(e,'e','Encuentro')}${pin(d,'d','Destino')}</${tag}>`;
 }
@@ -231,7 +231,7 @@ function preview(){
  const head=f>0?`se busca gente para <b>${esc(a.titulo)}</b>: faltan ${f} para el mínimo.`:`<b>${esc(a.titulo)}</b> ya tiene el mínimo. ¡A por ello!`;
  const men=a.avisar&&a.avisar!=='Sin mención'?`<span class="men">${esc(a.avisar)}</span> `:'';
  $('preview').innerHTML=`<div class="dc" style="--c:${ty.c}">
- <div class="av"><svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><rect x="6" y="14" width="52" height="40" rx="3" fill="#7c6a3e"/><path d="M6 22 58 46" stroke="#4d4224" stroke-width="6"/><path d="M20 30h24" stroke="#e0661b" stroke-width="4"/></svg></div>
+ <div class="av"><svg viewBox="0 0 76 88" width="26" height="30" aria-hidden="true"><path d="M38 2 72 12V44C72 64 58 78 38 86 18 78 4 64 4 44V12Z" fill="#dfe6f0"/><path d="M38 8 66 16V44C66 61 54 73 38 80 22 73 10 61 10 44V16Z" fill="#24457a"/><path d="M10 40 38 24 66 40V50L38 34 10 50Z" fill="#dfe6f0"/><path d="M12 55 38 41 64 55 61 62 38 50 15 62Z" fill="#c23a2b"/></svg></div>
  <div><div><b style="color:#fff">Tablón</b> <em style="font-style:normal;font-size:11px;background:#5865f2;color:#fff;border-radius:4px;padding:1px 5px">BOT</em> <small style="color:#949ba4">hoy a las ${hm(Date.now())}</small></div><div>${men}${head}</div></div>
  <div class="emb"><b class="t">${esc(a.titulo)}</b>${a.nota?`<div>${esc(a.nota)}</div>`:''}
   <div class="f"><div><b>Cuándo</b>${esc(when(a))}</div><div><b>Dónde</b>${esc(a.region)}</div><div><b>Gente</b>${n} de ${a.min} mín.${a.max?' · máx. '+a.max:''}</div><div><b>Voz</b>${esc(a.voz||'—')}</div><div><b>Tipo</b>${ty.n}</div><div><b>Apuntados</b>${esc(a.gente.join(', ')||'nadie aún')}</div>${ptTxt(a,'e')?`<div><b>Punto de encuentro</b>Cerca de ${esc(ptTxt(a,'e'))}</div>`:''}${ptTxt(a,'d')?`<div><b>Destino</b>Cerca de ${esc(ptTxt(a,'d'))}</div>`:''}${a.aportes.some(q=>q.k==='veh')?`<div style="grid-column:1/-1"><b>Vehículos</b>${esc(a.aportes.filter(q=>q.k==='veh').map(q=>`${q.n} ${lleva(a,'veh|'+q.n).length}/${q.c}`).join(' · '))}</div>`:''}${a.aportes.some(q=>q.k==='mat')?`<div style="grid-column:1/-1"><b>Material</b>${esc(a.aportes.filter(q=>q.k==='mat').map(q=>{const w=lleva(a,'mat|'+q.n)[0];return `${q.n} ×${q.c}: ${w?'lo lleva '+w.name:'falta'}`}).join(' · '))}</div>`:''}${a.puestos.length?`<div style="grid-column:1/-1"><b>Puestos</b>${esc(a.puestos.map(q=>`${q.n}: ${used(a,q.n)}/${q.c}`).join(' · '))}</div>`:''}</div>
@@ -334,7 +334,7 @@ function warn(){
  const t=$('f-tipo').value,old=EDIT&&S.acts.find(x=>x.id===EDIT),ok=can(S.rol,t)||(old&&old.tipo===t);
  $('fwarn').hidden=ok;$('fwarn').textContent=ok?'':`Tu rango (${RN[S.rol]}) no puede crear actividades de tipo ${T[t].n}. Elige otro tipo o pídeselo a un oficial.`;
  $('fok').disabled=!ok;$('f-cuando').disabled=$('f-ahora').checked;
- $('l-cada').hidden=!!EDIT;$('l-veces').hidden=!!EDIT||!$('f-cada').value;
+ $('l-cada').hidden=!!EDIT;$('l-veces').hidden=$('f-veces').disabled=!!EDIT||!$('f-cada').value;
 }
 let AUTO='';
 function fillActs(){$('f-plant').innerHTML=acts($('f-tipo').value).map((p,i)=>`<option value="${i}">${esc(p.titulo.replace(/^(Instrucción|Operación): /,''))}</option>`).join('')+'<option value="-1">Otra (en blanco)</option>'}
