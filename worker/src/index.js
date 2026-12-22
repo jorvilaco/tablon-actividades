@@ -154,9 +154,10 @@ function messageFor(env, a, { ping = false } = {}) {
         { name: 'Gente', value: `${n} de ${a.min} mín.${a.max ? ` · máx. ${a.max}` : ''}`, inline: true },
         { name: 'Voz', value: a.voz || '—', inline: true },
         { name: 'Tipo', value: tn, inline: true },
-        { name: 'Apuntados', value: n ? a.ids.map(id => `<@${id}>`).join(', ').slice(0, 1000) : 'nadie aún' },
+        ...(a.puestos.length ? [{ name: 'Puestos', value: a.puestos.map(q => `${q.n}: ${a.gp.filter(x => x === q.n).length}/${q.c}`).join(' · ').slice(0, 1000) }] : []),
+        { name: 'Apuntados', value: n ? a.ids.map((id, i) => `<@${id}>${a.gp[i] ? ` (${a.gp[i]})` : ''}`).join(', ').slice(0, 1000) : 'nadie aún' },
       ],
-      footer: { text: `Creada por ${a.por}${a.r30 ? ' · recordatorio 30 min antes' : ''}${a.rep ? ' · aviso cada hora si falta gente' : ''}` },
+      footer: { text: `Creada por ${a.por}${a.cada ? (a.cada === 'dia' ? ' · se repite cada día' : ' · se repite cada semana') : ''}${a.r30 ? ' · recordatorio 30 min antes' : ''}${a.rep ? ' · aviso cada hora si falta gente' : ''}` },
     }],
     components: [{
       type: 1,
@@ -198,7 +199,7 @@ async function getActivities(env, where, binds) {
   if (!acts.length) return [];
   const ids = acts.map(a => a.id);
   const { results: ss } = await env.DB.prepare(
-    `SELECT s.activity_id, u.id, u.name FROM signups s JOIN users u ON u.id=s.user_id WHERE s.activity_id IN (${ids.map(() => '?').join(',')}) ORDER BY s.created`
+    `SELECT s.activity_id, s.puesto, u.id, u.name FROM signups s JOIN users u ON u.id=s.user_id WHERE s.activity_id IN (${ids.map(() => '?').join(',')}) ORDER BY s.created`
   ).bind(...ids).all();
   const avis = {};
   for (const a of acts) if (!(a.avisar in avis)) avis[a.avisar] = await mentionId(env, a.avisar);
@@ -208,7 +209,8 @@ async function getActivities(env, where, binds) {
       id: a.id, tipo: a.tipo, titulo: a.titulo, t: a.t, dur: a.dur, region: a.region, min: a.min, max: a.max,
       voz: a.voz, avisar: a.avisar, nota: a.nota, r30: !!a.r30, rep: !!a.rep, cancelled: !!a.cancelled,
       por: a.por || '—', porId: a.creator_id, rango: a.rango || '', rtitulo: a.rtitle || '',
-      gente: mine.map(s => s.name), ids: mine.map(s => s.id),
+      gente: mine.map(s => s.name), ids: mine.map(s => s.id), gp: mine.map(s => s.puesto || ''),
+      puestos: parse(a.puestos, []), serie: a.serie || '', cada: a.cada || '',
       _men: avis[a.avisar], msg_id: a.msg_id, min_sent: a.min_sent, r30_sent: a.r30_sent, last_rep: a.last_rep, closed: a.closed,
     };
   });
@@ -218,6 +220,29 @@ async function getActivity(env, id) {
 }
 const pub = a => { const { _men, msg_id, min_sent, r30_sent, last_rep, closed, ...p } = a; return p; };
 
+// Lee y valida los campos de una actividad (crear o editar)
+async function fields(env, user, body, old) {
+  const tipo = String(body.tipo || '');
+  if (!TIPOS[tipo]) fail(400, 'Tipo de actividad no válido.');
+  if ((!old || old.tipo !== tipo) && !(await canCreate(env, user.rank, tipo))) fail(403, `Tu rango no puede crear actividades de tipo ${TIPOS[tipo][0]}.`);
+  const titulo = str(body.titulo, 70);
+  if (!titulo) fail(400, 'Falta el título.');
+  const now = Date.now();
+  const t = Number(body.t) || now;
+  if (t !== old?.t && t < now - 5 * MIN) fail(400, 'La hora ya ha pasado.');
+  if (t > now + 120 * DAY) fail(400, 'Como mucho con cuatro meses de antelación.');
+  const min = Math.min(60, Math.max(1, Math.floor(Number(body.min) || 1)));
+  let max = Math.min(99, Math.max(0, Math.floor(Number(body.max) || 0)));
+  if (max && max < min) max = 0;
+  const seen = new Set();
+  const puestos = (Array.isArray(body.puestos) ? body.puestos : []).map(q => ({ n: str(q && q.n, 24), c: Math.min(30, Math.max(1, Math.floor(Number(q && q.c) || 1))) }))
+    .filter(q => q.n && !seen.has(q.n) && seen.add(q.n)).slice(0, 8);
+  return {
+    tipo, titulo, t, dur: DURS.includes(Number(body.dur)) ? Number(body.dur) : 60, min, max,
+    region: str(body.region, 40), voz: str(body.voz, 30), avisar: str(body.avisar, 30), nota: str(body.nota, 300),
+    r30: body.r30 ? 1 : 0, rep: body.rep ? 1 : 0, puestos,
+  };
+}
 async function canCreate(env, rank, tipo) {
   if (rank === 'mando') return true;
   return !!(await env.DB.prepare('SELECT 1 FROM perms WHERE rank=?1 AND tipo=?2').bind(rank, tipo).first());
@@ -231,14 +256,27 @@ async function permsTable(env) {
 }
 
 // Apuntar o quitar a alguien. Devuelve la actividad actualizada.
-async function join(env, ctx, id, user, on) {
+async function join(env, ctx, id, user, on, puesto = null) {
   const a = await getActivity(env, id);
   if (!a || a.cancelled) fail(404, 'Esa actividad ya no existe.');
   if (Date.now() > a.t + a.dur * MIN) fail(409, 'Esa actividad ya ha terminado.');
   if (on) {
-    if (a.ids.includes(user.id)) return a;
+    // puesto null = no tocar el que ya tenga; '' = donde haga falta
+    if (puesto != null) puesto = String(puesto);
+    if (puesto) {
+      const q = a.puestos.find(x => x.n === puesto);
+      if (!q) fail(400, 'Ese puesto no existe.');
+      const ocupados = a.gp.filter((x, i) => x === puesto && a.ids[i] !== user.id).length;
+      if (ocupados >= q.c) fail(409, `El puesto ${puesto} ya está cubierto.`);
+    }
+    const i = a.ids.indexOf(user.id);
+    if (i >= 0) {
+      if (puesto == null || a.gp[i] === puesto) return a;
+      await env.DB.prepare('UPDATE signups SET puesto=?3 WHERE activity_id=?1 AND user_id=?2').bind(id, user.id, puesto).run();
+      return await getActivity(env, id);
+    }
     if (a.max && a.ids.length >= a.max) fail(409, 'Ya está completa.');
-    await env.DB.prepare('INSERT OR IGNORE INTO signups (activity_id,user_id,created) VALUES (?1,?2,?3)').bind(id, user.id, Date.now()).run();
+    await env.DB.prepare('INSERT OR IGNORE INTO signups (activity_id,user_id,created,puesto) VALUES (?1,?2,?3,?4)').bind(id, user.id, Date.now(), puesto || '').run();
   } else {
     await env.DB.prepare('DELETE FROM signups WHERE activity_id=?1 AND user_id=?2').bind(id, user.id).run();
   }
@@ -350,34 +388,48 @@ async function route(req, env, ctx) {
     return json(env, { actividades: list.map(pub) });
   }
   if (p === '/api/actividades' && m === 'POST') {
-    const tipo = String(body.tipo || '');
-    if (!TIPOS[tipo]) fail(400, 'Tipo de actividad no válido.');
-    if (!(await canCreate(env, user.rank, tipo))) fail(403, `Tu rango no puede crear actividades de tipo ${TIPOS[tipo][0]}.`);
-    const titulo = str(body.titulo, 70);
-    if (!titulo) fail(400, 'Falta el título.');
+    const f = await fields(env, user, body);
     const now = Date.now();
-    let t = Number(body.t) || now;
-    if (t < now - 5 * MIN) fail(400, 'La hora ya ha pasado.');
-    if (t > now + 60 * DAY) fail(400, 'Como mucho con dos meses de antelación.');
-    const dur = DURS.includes(Number(body.dur)) ? Number(body.dur) : 60;
-    const min = Math.min(60, Math.max(1, Math.floor(Number(body.min) || 1)));
-    let max = Math.min(99, Math.max(0, Math.floor(Number(body.max) || 0)));
-    if (max && max < min) max = 0;
-    const id = rand(6);
-    await env.DB.prepare(
-      `INSERT INTO activities (id,tipo,titulo,t,dur,region,min,max,voz,avisar,nota,r30,rep,creator_id,created,last_rep)
-       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15)`
-    ).bind(id, tipo, titulo, t, dur, str(body.region, 40), min, max, str(body.voz, 30), str(body.avisar, 30),
-      str(body.nota, 300), body.r30 ? 1 : 0, body.rep ? 1 : 0, user.id, now).run();
-    await env.DB.prepare('INSERT INTO signups (activity_id,user_id,created) VALUES (?1,?2,?3)').bind(id, user.id, now).run();
-    const a = await getActivity(env, id);
-    if (a.ids.length >= a.min) await env.DB.prepare('UPDATE activities SET min_sent=1 WHERE id=?1').bind(id).run();
-    ctx.waitUntil(announce(env, a));
-    return json(env, { actividad: pub(a) }, 201);
+    // Repetición: la web manda las fechas ya calculadas en hora local (ts)
+    const cada = ['dia', 'semana'].includes(body.cada) ? body.cada : '';
+    let ts = cada && Array.isArray(body.ts) ? body.ts.map(Number).filter(x => x >= now - 5 * MIN && x <= now + 120 * DAY).slice(0, 12) : [];
+    if (!ts.length) ts = [f.t];
+    const serie = ts.length > 1 ? rand(6) : '';
+    const ids = ts.map(() => rand(6));
+    await env.DB.batch(ts.flatMap((t, i) => [
+      env.DB.prepare(
+        `INSERT INTO activities (id,tipo,titulo,t,dur,region,min,max,voz,avisar,nota,r30,rep,creator_id,created,last_rep,min_sent,puestos,serie,cada)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18,?19)`
+      ).bind(ids[i], f.tipo, f.titulo, t, f.dur, f.region, f.min, f.max, f.voz, f.avisar, f.nota, f.r30, f.rep, user.id, now,
+        f.min <= 1 ? 1 : 0, JSON.stringify(f.puestos), serie, serie ? cada : ''),
+      env.DB.prepare('INSERT INTO signups (activity_id,user_id,created) VALUES (?1,?2,?3)').bind(ids[i], user.id, now),
+    ]));
+    const list = await getActivities(env, `a.id IN (${ids.map(() => '?').join(',')})`, ids);
+    // Las de una serie se anuncian en Discord cuando faltan menos de 2 días (lo hace el cron)
+    for (const a of list) if (!serie || a.t - now < 2 * DAY) ctx.waitUntil(announce(env, a));
+    return json(env, { actividades: list.map(pub) }, 201);
   }
   let mm;
+  if ((mm = p.match(/^\/api\/actividades\/([a-f0-9]+)$/)) && m === 'PUT') {
+    const a = await getActivity(env, mm[1]);
+    if (!a || a.cancelled) fail(404, 'Esa actividad ya no existe.');
+    if (a.porId !== user.id && !['oficial', 'mando'].includes(user.rank)) fail(403, 'Solo quien la creó o un oficial puede editarla.');
+    const f = await fields(env, user, body, a);
+    const names = f.puestos.map(q => q.n);
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE activities SET tipo=?2,titulo=?3,t=?4,dur=?5,region=?6,min=?7,max=?8,voz=?9,avisar=?10,nota=?11,r30=?12,rep=?13,puestos=?14,
+         r30_sent=CASE WHEN t=?4 THEN r30_sent ELSE 0 END, closed=0 WHERE id=?1`
+      ).bind(a.id, f.tipo, f.titulo, f.t, f.dur, f.region, f.min, f.max, f.voz, f.avisar, f.nota, f.r30, f.rep, JSON.stringify(f.puestos)),
+      env.DB.prepare(`UPDATE signups SET puesto='' WHERE activity_id=?1 AND puesto<>'' AND puesto NOT IN (SELECT value FROM json_each(?2))`)
+        .bind(a.id, JSON.stringify(names)),
+    ]);
+    const b = await getActivity(env, a.id);
+    ctx.waitUntil(refreshMessage(env, b));
+    return json(env, { actividad: pub(b) });
+  }
   if ((mm = p.match(/^\/api\/actividades\/([a-f0-9]+)\/apuntar$/)) && (m === 'POST' || m === 'DELETE')) {
-    const a = await join(env, ctx, mm[1], user, m === 'POST');
+    const a = await join(env, ctx, mm[1], user, m === 'POST', body.puesto);
     ctx.waitUntil(refreshMessage(env, a));
     return json(env, { actividad: pub(a) });
   }
@@ -385,13 +437,18 @@ async function route(req, env, ctx) {
     const a = await getActivity(env, mm[1]);
     if (!a || a.cancelled) fail(404, 'Esa actividad ya no existe.');
     if (a.porId !== user.id && !['oficial', 'mando'].includes(user.rank)) fail(403, 'Solo quien la creó o un oficial puede cancelarla.');
-    await env.DB.prepare('UPDATE activities SET cancelled=1 WHERE id=?1').bind(a.id).run();
-    a.cancelled = true;
-    ctx.waitUntil(Promise.all([
-      refreshMessage(env, a),
-      a.ids.length ? reply(env, a, `**${a.titulo}** se ha cancelado. ${a.ids.map(i => `<@${i}>`).join(' ')}`, { users: a.ids.slice(0, 100) }) : null,
-    ]));
-    return json(env, { ok: true });
+    const todas = url.searchParams.get('serie') === '1' && a.serie
+      ? await getActivities(env, 'a.serie=?1 AND a.cancelled=0 AND a.t >= ?2', [a.serie, a.t])
+      : [a];
+    await env.DB.batch(todas.map(x => env.DB.prepare('UPDATE activities SET cancelled=1 WHERE id=?1').bind(x.id)));
+    for (const x of todas) {
+      x.cancelled = true;
+      ctx.waitUntil(Promise.all([
+        refreshMessage(env, x),
+        x.msg_id && x.ids.length ? reply(env, x, `**${x.titulo}** se ha cancelado. ${x.ids.map(i => `<@${i}>`).join(' ')}`, { users: x.ids.slice(0, 100) }) : null,
+      ]));
+    }
+    return json(env, { ok: true, canceladas: todas.map(x => x.id) });
   }
   if (p === '/api/permisos' && m === 'PUT') {
     if (user.rank !== 'mando') fail(403, 'Solo el mando cambia los permisos.');
@@ -454,6 +511,7 @@ async function tick(env) {
   ]);
   const list = await getActivities(env, 'a.cancelled=0 AND a.closed=0 AND a.t < ?1', [now + 2 * DAY]);
   for (const a of list) {
+    if (!a.msg_id && a.t - now < 2 * DAY && now < a.t + a.dur * MIN) { await announce(env, a); continue; }
     if (now > a.t + a.dur * MIN) {
       await env.DB.prepare('UPDATE activities SET closed=1 WHERE id=?1').bind(a.id).run();
       await refreshMessage(env, a);

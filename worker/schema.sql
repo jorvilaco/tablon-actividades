@@ -41,7 +41,10 @@ CREATE TABLE IF NOT EXISTS activities (
   r30_sent INTEGER NOT NULL DEFAULT 0,
   last_rep INTEGER NOT NULL DEFAULT 0,
   min_sent INTEGER NOT NULL DEFAULT 0,
-  closed INTEGER NOT NULL DEFAULT 0
+  closed INTEGER NOT NULL DEFAULT 0,
+  puestos TEXT NOT NULL DEFAULT '',   -- JSON [{n:'Maquinista',c:1}]
+  serie TEXT NOT NULL DEFAULT '',     -- id común de las que se repiten
+  cada TEXT NOT NULL DEFAULT ''       -- dia | semana
 );
 CREATE INDEX IF NOT EXISTS activities_t ON activities (t);
 
@@ -49,6 +52,7 @@ CREATE TABLE IF NOT EXISTS signups (
   activity_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
   created INTEGER NOT NULL,
+  puesto TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (activity_id, user_id)
 );
 

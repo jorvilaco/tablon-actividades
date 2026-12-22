@@ -7,29 +7,30 @@ const TK = 'tablon-session';
 
 const T={logistica:{n:'Logística',c:'#c48a1d'},recursos:{n:'Recursos y farmeo',c:'#6b8a2e'},construccion:{n:'Construcción',c:'#9a6b3f'},partisanos:{n:'Partisanos',c:'#7a64a0'},instruccion:{n:'Instrucción',c:'#2f7d9e'},operacion:{n:'Operación',c:'#c0402f'}};
 const RO=['recluta','soldado','oficial','mando'];
-const RN={recluta:'Recluta',soldado:'Soldado',oficial:'Oficial',mando:'Mando'};
+const RN={recluta:'Recluta',soldado:'Tropa',oficial:'Oficiales',mando:'Mando'};
 const REG=["Deadlands","Westgate","Callahan's Passage","The Fingers","Great March","Umbral Wildwood","Loch Mór","Reaching Trail","Endless Shore","Farranac Coast"];
 const MENC0=['@Regimiento','@Logística','@Constructores','@Reclutas','@Partisanos'];
 const PL=[
  {n:'En blanco'},
- {n:'Tren de mercancías',tipo:'logistica',titulo:'Tren de suministros al frente',min:3,max:5,dur:90,avisar:'@Logística',nota:'Hace falta un maquinista y gente para cargar y descargar.'},
- {n:'Farmeo de recursos',tipo:'recursos',titulo:'Farmeo de salvamento',min:2,max:4,dur:60,avisar:'@Regimiento',nota:'Traed martillo de recolección. Si alguien tiene camión, mejor.'},
- {n:'Defensas de la facility',tipo:'construccion',titulo:'Defensas de la facility',min:4,max:10,dur:120,avisar:'@Constructores',nota:'Los materiales ya están en el stockpile de la facility.'},
- {n:'Instrucción para reclutas',tipo:'instruccion',titulo:'Instrucción para reclutas',min:3,max:8,dur:60,avisar:'@Reclutas',nota:''},
- {n:'Partisanos',tipo:'partisanos',titulo:'Partisanos en la retaguardia',min:3,max:4,dur:120,avisar:'@Partisanos',nota:''},
- {n:'Operación',tipo:'operacion',titulo:'Operación',min:12,max:30,dur:180,avisar:'@Regimiento',nota:''}
+ {n:'Tren de mercancías',tipo:'logistica',titulo:'Tren de suministros al frente',min:3,max:5,dur:90,avisar:'@Logística',nota:'Salida desde el depósito. Traed ganas de cargar cajas.',puestos:'Maquinista 1\nCargador 3'},
+ {n:'Farmeo de recursos',tipo:'recursos',titulo:'Farmeo de salvamento',min:2,max:4,dur:60,avisar:'@Regimiento',nota:'Traed martillo de recolección. Si alguien tiene camión, mejor.',puestos:'Camionero 1\nRecolector 3'},
+ {n:'Defensas de la facility',tipo:'construccion',titulo:'Defensas de la facility',min:4,max:10,dur:120,avisar:'@Constructores',nota:'Los materiales ya están en el stockpile de la facility.',puestos:'Constructor 6\nCamionero 2'},
+ {n:'Instrucción para reclutas',tipo:'instruccion',titulo:'Instrucción para reclutas',min:3,max:8,dur:60,avisar:'@Reclutas',nota:'',puestos:'',cada:'semana'},
+ {n:'Partisanos',tipo:'partisanos',titulo:'Partisanos en la retaguardia',min:3,max:4,dur:120,avisar:'@Partisanos',nota:'',puestos:'Conductor 1\nTirador 3'},
+ {n:'Operación',tipo:'operacion',titulo:'Operación',min:12,max:30,dur:180,avisar:'@Regimiento',nota:'',puestos:''}
 ];
 const P0={recluta:['logistica','recursos','construccion'],soldado:['logistica','recursos','construccion','partisanos'],oficial:Object.keys(T),mando:Object.keys(T)};
 const LERR={cancelado:'Has cancelado el inicio de sesión.',caducado:'El inicio de sesión ha caducado. Prueba otra vez.',noguild:'Tu cuenta de Discord no está en el servidor del regimiento.',discord:'Discord no ha respondido bien. Prueba otra vez.'};
-const M=60e3,H=60*M;
+const M=60e3,H=60*M,D=24*H;
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const r15=t=>Math.ceil(t/(15*M))*15*M;
 const at=(d,h,m)=>{const x=new Date();x.setDate(x.getDate()+d);x.setHours(h,m,0,0);return +x};
+const addDays=(t,n)=>{const x=new Date(t);x.setDate(x.getDate()+n);return +x};
 const NM=['Corvo','Tizón','Lince','Pardo','Ámbar','Roble','Cardo','Grulla','Zarza','Bruma','Cierzo','Ocre','Halcón','Ceniza'];
 const fill=(a,n)=>{const o=[...a];for(const x of NM){if(o.length>=n)break;if(!o.includes(x))o.push(x)}return o};
 
-let U=null, MENC=null, token='';
+let U=null, MENC=null, token='', DET='';
 try{token=localStorage.getItem(TK)||''}catch(e){}
 {
  const h=new URLSearchParams(location.hash.slice(1)),le=h.get('login_error');
@@ -38,33 +39,37 @@ try{token=localStorage.getItem(TK)||''}catch(e){}
  if(le)setTimeout(()=>toast(LERR[le]||'No se ha podido entrar con Discord.'),300);
 }
 
+// ---------- datos de ejemplo ----------
 function seed(){
- const now=Date.now();
- return [
-  {id:'a1',tipo:'logistica',titulo:'Tren de suministros al frente',t:r15(now+40*M),dur:90,region:'Deadlands',min:3,max:5,voz:'Logística 1',avisar:'@Logística',por:'Varek',rango:'soldado',gente:['Varek','Mirlo'],r30:true,rep:true,nota:'Salimos del depósito de Westgate con dos vagones de munición. Falta un maquinista y gente para descargar.'},
-  {id:'a2',tipo:'recursos',titulo:'Farmeo de salvamento y refinería',t:now-15*M,dur:60,region:'Westgate',min:2,max:4,voz:'General 2',avisar:'@Regimiento',por:'Nube',rango:'recluta',gente:['Nube','Kessler'],r30:false,rep:false,nota:'Estamos en el campo de chatarra al norte de la ciudad. Traed martillo de recolección.'},
-  {id:'a3',tipo:'construccion',titulo:'Defensas de la facility',t:r15(now+3*H),dur:120,region:"Callahan's Passage",min:6,max:10,voz:'Obras',avisar:'@Constructores',por:'Hierro',rango:'oficial',gente:fill(['Hierro'],4),r30:true,rep:true,nota:'Muros de hormigón y dos búnkeres de ametralladora. Los materiales ya están en el stockpile.'},
-  {id:'a4',tipo:'instruccion',titulo:'Instrucción: logística básica',t:at(1,19,30),dur:60,region:'Westgate',min:3,max:8,voz:'Instrucción',avisar:'@Reclutas',por:'Sauce',rango:'oficial',gente:fill(['Sauce'],5),r30:true,rep:false,nota:'Cargar camiones, usar el stockpile y no perder el material por el camino. Pensada para reclutas.'},
-  {id:'a5',tipo:'partisanos',titulo:'Partisanos en la retaguardia',t:at(2,22,0),dur:120,region:'The Fingers',min:3,max:4,voz:'Sigilo',avisar:'@Partisanos',por:'Mirlo',rango:'soldado',gente:['Mirlo'],r30:true,rep:true,nota:'Cortar suministro enemigo en las carreteras de la costa. Lanzacohetes y explosivos.'},
-  {id:'a6',tipo:'operacion',titulo:'Operación: defensa del puente',t:at(5,20,0),dur:180,region:'Great March',min:15,max:30,voz:'Operaciones',avisar:'@Regimiento',por:'Brea',rango:'mando',gente:fill(['Brea','Hierro'],9),r30:true,rep:true,nota:'Operación grande del regimiento. Brief en voz 15 min antes.'}
- ];
+ const now=Date.now(),L=[];
+ const add=(a,gp)=>L.push({puestos:[],serie:'',cada:'',...a,gp:gp||a.gente.map(()=>'')});
+ add({id:'a1',tipo:'logistica',titulo:'Tren de suministros al frente',t:r15(now+40*M),dur:90,region:'Deadlands',min:3,max:5,voz:'Logística 1',avisar:'@Logística',por:'Varek',rango:'soldado',rtitulo:'Cabo',gente:['Varek','Mirlo'],r30:true,rep:true,nota:'Salimos del depósito de Westgate con dos vagones de munición. Falta un maquinista.',puestos:[{n:'Maquinista',c:1},{n:'Cargador',c:3}]},['Cargador','Cargador']);
+ add({id:'a2',tipo:'recursos',titulo:'Farmeo de salvamento y refinería',t:now-15*M,dur:60,region:'Westgate',min:2,max:4,voz:'General 2',avisar:'@Regimiento',por:'Nube',rango:'recluta',rtitulo:'Recluta',gente:['Nube','Kessler'],r30:false,rep:false,nota:'Estamos en el campo de chatarra al norte de la ciudad. Traed martillo de recolección.'});
+ add({id:'a3',tipo:'construccion',titulo:'Defensas de la facility',t:r15(now+3*H),dur:120,region:"Callahan's Passage",min:6,max:10,voz:'Obras',avisar:'@Constructores',por:'Hierro',rango:'oficial',rtitulo:'Teniente',gente:fill(['Hierro'],4),r30:true,rep:true,nota:'Muros de hormigón y dos búnkeres de ametralladora. Los materiales ya están en el stockpile.',puestos:[{n:'Constructor',c:6},{n:'Camionero',c:2}]},['','Constructor','Constructor','Camionero']);
+ for(let i=0;i<4;i++)add({id:'s1-'+i,tipo:'instruccion',titulo:'Instrucción: logística básica',t:addDays(at(1,19,30),7*i),dur:60,region:'Westgate',min:3,max:8,voz:'Instrucción',avisar:'@Reclutas',por:'Sauce',rango:'oficial',rtitulo:'Sargento',gente:i?['Sauce']:fill(['Sauce'],5),r30:true,rep:false,nota:'Cargar camiones, usar el stockpile y no perder el material por el camino. Pensada para reclutas.',serie:'s1',cada:'semana'});
+ for(let i=0;i<3;i++)add({id:'s2-'+i,tipo:'instruccion',titulo:'Instrucción: artillería y morteros',t:addDays(at(3,21,0),7*i),dur:90,region:'Great March',min:4,max:10,voz:'Instrucción',avisar:'@Reclutas',por:'Hierro',rango:'oficial',rtitulo:'Teniente',gente:i?['Hierro']:fill(['Hierro'],2),r30:true,rep:true,nota:'Cálculo de distancias, observador y cadencia. Se practica en la zona de retaguardia.',serie:'s2',cada:'semana',puestos:[{n:'Observador',c:2},{n:'Artillero',c:6}]},i?['']:['','Observador']);
+ add({id:'a5',tipo:'partisanos',titulo:'Partisanos en la retaguardia',t:at(2,22,0),dur:120,region:'The Fingers',min:3,max:4,voz:'Sigilo',avisar:'@Partisanos',por:'Mirlo',rango:'soldado',rtitulo:'Soldado Primero',gente:['Mirlo'],r30:true,rep:true,nota:'Cortar suministro enemigo en las carreteras de la costa. Lanzacohetes y explosivos.',puestos:[{n:'Conductor',c:1},{n:'Tirador',c:3}]},['Conductor']);
+ add({id:'a6',tipo:'operacion',titulo:'Operación: defensa del puente',t:at(5,20,0),dur:180,region:'Great March',min:15,max:30,voz:'Operaciones',avisar:'@Regimiento',por:'Brea',rango:'mando',rtitulo:'Director de Operaciones',gente:fill(['Brea','Hierro'],9),r30:true,rep:true,nota:'Operación grande del regimiento. Brief en voz 15 min antes.'});
+ return L;
 }
+const fix=a=>({puestos:[],serie:'',cada:'',...a,gp:a.gp&&a.gp.length===a.gente.length?a.gp:a.gente.map(()=>'')});
 
 let S;
-function fresh(){return {acts:LIVE?[]:seed(),rol:'soldado',filtro:'todas',tipo:'',sel:LIVE?'':'a1',perm:JSON.parse(JSON.stringify(P0)),draft:null}}
+function fresh(){return {acts:LIVE?[]:seed(),rol:'soldado',filtro:'todas',tipo:'',sel:LIVE?'':'a1',perm:JSON.parse(JSON.stringify(P0)),draft:null,vista:'tablon',semana:0,v:2}}
 function load(d){
  if(LIVE){
   S=fresh();
   let ui=d;if(!ui||!('filtro' in ui))try{ui=JSON.parse(localStorage.getItem('tablon-ui'))}catch(e){}
-  if(ui){S.filtro=ui.filtro||'todas';S.tipo=ui.tipo||'';S.draft=ui.draft||null}
+  if(ui){S.filtro=ui.filtro||'todas';S.tipo=ui.tipo||'';S.draft=ui.draft||null;S.vista=ui.vista||'tablon';S.semana=ui.semana|0}
   return;
  }
- if(d&&d.acts){S=d;return}
- try{const x=JSON.parse(localStorage.getItem('tablon-v1'));if(x&&x.acts){S=x;return}}catch(e){}
- S=fresh();
+ if(d&&d.acts){S=d}
+ else{try{const x=JSON.parse(localStorage.getItem('tablon-v1'));if(x&&x.acts)S=x}catch(e){}}
+ if(!S||S.v!==2){const old=S;S=fresh();if(old){S.rol=old.rol||S.rol;S.perm=old.perm||S.perm}}
+ S.acts=S.acts.map(fix);S.vista=S.vista||'tablon';S.semana=S.semana|0;
 }
 function save(){try{
- if(LIVE)localStorage.setItem('tablon-ui',JSON.stringify({filtro:S.filtro,tipo:S.tipo,draft:S.draft}));
+ if(LIVE)localStorage.setItem('tablon-ui',JSON.stringify({filtro:S.filtro,tipo:S.tipo,draft:S.draft,vista:S.vista,semana:S.semana}));
  else localStorage.setItem('tablon-v1',JSON.stringify(S));
 }catch(e){}}
 
@@ -87,29 +92,31 @@ async function loadLive(){
 }
 async function loadList(){
  const l=await api('/api/actividades');
- S.acts=l.actividades;
+ S.acts=l.actividades.map(fix);
  if(!S.acts.some(a=>a.id===S.sel))S.sel=S.acts[0]?.id||'';
  render();
 }
-function upsert(a){const i=S.acts.findIndex(x=>x.id===a.id);if(i<0)S.acts.push(a);else S.acts[i]=a;S.sel=a.id}
+function upsert(a){a=fix(a);const i=S.acts.findIndex(x=>x.id===a.id);if(i<0)S.acts.push(a);else S.acts[i]=a;S.sel=a.id}
 
 // ---------- lógica ----------
 const can=(rol,tipo)=>rol==='mando'||(S.perm[rol]||[]).includes(tipo);
-const mine=a=>LIVE?!!U&&(a.ids||[]).includes(U.id):a.gente.includes('Tú');
-const isMe=(a,i)=>LIVE?!!U&&a.ids?.[i]===U.id:a.gente[i]==='Tú';
+const myIdx=a=>LIVE?(U?(a.ids||[]).indexOf(U.id):-1):a.gente.indexOf('Tú');
+const mine=a=>myIdx(a)>=0;
 const boss=a=>LIVE?!!U&&(a.porId===U.id||['oficial','mando'].includes(U.rank)):a.por==='Tú'||S.rol==='oficial'||S.rol==='mando';
 const isEnd=a=>Date.now()>a.t+a.dur*M;
 const isOn=a=>Date.now()>=a.t&&!isEnd(a);
 const same=(a,b)=>a.toDateString()===b.toDateString();
+const hm=t=>new Date(t).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+const used=(a,n)=>a.gp.filter(x=>x===n).length;
 function when(a){
- const now=Date.now(),d=new Date(a.t),hm=d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+ const now=Date.now(),d=new Date(a.t),h=hm(a.t);
  if(isEnd(a))return 'Terminó';
- if(isOn(a))return 'En marcha desde las '+hm;
+ if(isOn(a))return 'En marcha desde las '+h;
  const df=a.t-now;
- if(df<60*M)return 'En '+Math.max(1,Math.round(df/M))+' min ('+hm+')';
- const n=new Date();if(same(d,n))return 'Hoy, '+hm;
- const m=new Date();m.setDate(m.getDate()+1);if(same(d,m))return 'Mañana, '+hm;
- return d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'short'})+', '+hm;
+ if(df<60*M)return 'En '+Math.max(1,Math.round(df/M))+' min ('+h+')';
+ if(same(d,new Date()))return 'Hoy, '+h;
+ if(same(d,new Date(addDays(now,1))))return 'Mañana, '+h;
+ return d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'short'})+', '+h;
 }
 function status(a){
  const n=a.gente.length,f=a.min-n;
@@ -118,7 +125,8 @@ function status(a){
  if(f<=0)return a.max&&n>=a.max?['Completa','ok']:['Listos para salir','ok'];
  return ['Faltan '+f,''];
 }
-const F={ahora:['Ahora',a=>!isEnd(a)&&a.t<=Date.now()+H],hoy:['Hoy',a=>!isEnd(a)&&same(new Date(a.t),new Date())],semana:['Esta semana',a=>!isEnd(a)&&a.t<Date.now()+7*24*H],mias:['Mis apuntes',a=>mine(a)],todas:['Todas',a=>true]};
+const repTxt=a=>a.cada==='dia'?'Se repite cada día':a.cada==='semana'?'Se repite cada semana':'';
+const F={ahora:['Ahora',a=>!isEnd(a)&&a.t<=Date.now()+H],hoy:['Hoy',a=>!isEnd(a)&&same(new Date(a.t),new Date())],semana:['Esta semana',a=>!isEnd(a)&&a.t<Date.now()+7*D],mias:['Mis apuntes',a=>mine(a)],todas:['Todas',a=>true]};
 
 // ---------- pintar ----------
 function account(){
@@ -133,7 +141,7 @@ function account(){
 function render(){
  account();
  if(LIVE&&!U){
-  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';
+  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=true;$('cal').hidden=true;$('lista').hidden=false;
   $('nueva').disabled=$('manos').disabled=true;
   $('lista').innerHTML=`<div class="gate"><h3>Entra con tu cuenta de Discord</h3><p>El tablón es solo para el regimiento. Al entrar se lee tu rango en el servidor de Discord y es el mismo que tendrás aquí.</p><button class="btn dc" type="button" id="login2">Entrar con Discord</button></div>`;
   $('preview').innerHTML='<div class="empty">Aquí verás cómo queda el aviso del bot.</div>';
@@ -149,25 +157,48 @@ function render(){
  $('rol').value=S.rol;
  const nt=Object.keys(T).filter(k=>can(S.rol,k));
  $('nueva').disabled=$('manos').disabled=!nt.length;
+ $('views').hidden=false;
+ $('views').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S.vista===b.dataset.vista));
+ const cal=S.vista==='cal';
+ $('tabs').hidden=cal;$('lista').hidden=cal;$('cal').hidden=!cal;document.querySelector('main').classList.toggle('calv',cal);
  $('tabs').innerHTML=Object.entries(F).map(([k,[n,f]])=>`<button type="button" data-f="${k}" aria-pressed="${S.filtro===k}">${n}<small>${acts.filter(f).length}</small></button>`).join('');
  $('chips').innerHTML=`<button type="button" data-t="" aria-pressed="${!S.tipo}">Todos los tipos</button>`+Object.entries(T).map(([k,v])=>`<button type="button" data-t="${k}" style="--c:${v.c}" aria-pressed="${S.tipo===k}"><span class="dot"></span>${v.n}</button>`).join('');
- const list=acts.filter(F[S.filtro][1]).filter(a=>!S.tipo||a.tipo===S.tipo);
- $('lista').innerHTML=list.length?list.map(card).join(''):`<div class="empty">Nada por aquí. ${nt.length?'Crea una actividad y el bot avisará al regimiento.':'Tu rango aún no puede crear actividades.'}</div>`;
+ if(cal)calendar(acts.filter(a=>!S.tipo||a.tipo===S.tipo));
+ else{
+  const list=acts.filter(F[S.filtro][1]).filter(a=>!S.tipo||a.tipo===S.tipo);
+  $('lista').innerHTML=list.length?list.map(a=>card(a)).join(''):`<div class="empty">Nada por aquí. ${nt.length?'Crea una actividad y el bot avisará al regimiento.':'Tu rango aún no puede crear actividades.'}</div>`;
+ }
+ if(DET&&$('info').open){const a=S.acts.find(x=>x.id===DET);if(a)detail(a);else $('info').close()}
  preview();perms();save();
 }
-function card(a){
+function card(a,inDlg){
  const ty=T[a.tipo]||{n:a.tipo,c:'#888'},[st,cl]=status(a),n=a.gente.length,cap=Math.max(a.max||0,a.min,n),me=mine(a);
- const full=a.max&&n>=a.max&&!me;
- return `<article class="card${S.sel===a.id?' sel':''}${isEnd(a)?' fin':''}" style="--c:${ty.c}" data-id="${esc(a.id)}">
+ const full=a.max&&n>=a.max&&!me,rt=a.rtitulo||RN[a.rango]||'',rp=repTxt(a);
+ const pst=a.puestos.length?`<div class="pst">${a.puestos.map(q=>{const u=used(a,q.n),who=a.gente.filter((p,i)=>a.gp[i]===q.n);return `<div class="${u>=q.c?'lleno':''}"><b>${esc(q.n)} ${u}/${q.c}</b><span>${who.length?esc(who.join(', ')):'libre'}</span></div>`}).join('')}</div>`:'';
+ return `<article class="card${S.sel===a.id&&!inDlg?' sel':''}${isEnd(a)?' fin':''}" style="--c:${ty.c}" data-id="${esc(a.id)}">
  <div class="row"><span class="tag">${ty.n}</span><span class="st ${cl}">${esc(st)}</span></div>
- <h3>${esc(a.titulo)}</h3>
- <div class="meta"><span><b>${esc(when(a))}</b></span><span>${esc(a.region)}</span>${a.voz?`<span>Voz: ${esc(a.voz)}</span>`:''}<span>Por ${esc(a.por)}${a.rtitulo||RN[a.rango]?' · '+esc(a.rtitulo||RN[a.rango]):''}</span></div>
+ ${inDlg?'':`<h3>${esc(a.titulo)}</h3>`}
+ <div class="meta"><span><b>${esc(when(a))}</b></span><span>${esc(a.region)}</span>${a.voz?`<span>Voz: ${esc(a.voz)}</span>`:''}<span>Por ${esc(a.por)}${rt?' · '+esc(rt):''}</span></div>
+ ${rp?`<span class="rep">${rp}</span>`:''}
  ${a.nota?`<p class="nota">${esc(a.nota)}</p>`:''}
  <div><div class="prog${n>=a.min?' ok':''}"><i style="width:${Math.min(100,n/cap*100)}%"></i><s style="left:calc(${a.min/cap*100}% - 1px)" title="Mínimo"></s></div>
  <div class="cnt"><b>${n}</b> apuntados · mínimo ${a.min}${a.max?' · máximo '+a.max:''}</div></div>
- <div class="ppl">${a.gente.map((p,i)=>`<span class="${isMe(a,i)?'me':''}">${esc(p)}</span>`).join('')}</div>
- <div class="acts">${isEnd(a)?'':`<button type="button" class="btn ${me?'':'pri'}" data-j="${esc(a.id)}" ${full?'disabled':''}>${me?'Desapuntarme':full?'Completa':'Apuntarme'}</button>`}<button type="button" class="btn" data-v="${esc(a.id)}">Ver aviso</button>${boss(a)&&!isEnd(a)?`<button type="button" class="btn" data-x="${esc(a.id)}">Cancelar</button>`:''}</div>
+ ${pst}
+ <div class="ppl">${a.gente.map((p,i)=>`<span class="${i===myIdx(a)?'me':''}">${esc(p)}${a.gp[i]&&!a.puestos.length?'':''}</span>`).join('')}</div>
+ <div class="acts">${isEnd(a)?'':`<button type="button" class="btn ${me?'':'pri'}" data-j="${esc(a.id)}" ${full?'disabled':''}>${me?'Desapuntarme':full?'Completa':'Apuntarme'}</button>${me&&a.puestos.length?`<button type="button" class="btn" data-pk="${esc(a.id)}">Cambiar puesto</button>`:''}`}${inDlg?'':`<button type="button" class="btn" data-v="${esc(a.id)}">Ver aviso</button>`}${boss(a)&&!isEnd(a)?`<button type="button" class="btn" data-e="${esc(a.id)}">Editar</button><button type="button" class="btn" data-x="${esc(a.id)}">Cancelar</button>`:''}</div>
 </article>`;
+}
+function calendar(acts){
+ const base=new Date();base.setHours(0,0,0,0);base.setDate(base.getDate()-((base.getDay()+6)%7)+7*S.semana);
+ const days=[...Array(7)].map((_,i)=>new Date(addDays(+base,i)));
+ const end=new Date(addDays(+base,7));
+ const f=d=>d.toLocaleDateString('es-ES',{day:'numeric',month:'short'});
+ const title=S.semana===0?'Esta semana':S.semana===1?'La semana que viene':S.semana===-1?'La semana pasada':`Semana del ${f(days[0])}`;
+ const cols=days.map(d=>{
+  const ev=acts.filter(a=>same(new Date(a.t),d)).sort((a,b)=>a.t-b.t);
+  return `<div class="day${same(d,new Date())?' hoy':''}"><h4>${d.toLocaleDateString('es-ES',{weekday:'long'})}<small>${f(d)}</small></h4>${ev.length?ev.map(a=>{const ty=T[a.tipo]||{c:'#888'},fl=a.min-a.gente.length;return `<button type="button" class="ev${isEnd(a)?' fin':''}${fl>0?' falta':''}" style="--c:${ty.c}" data-d="${esc(a.id)}">${hm(a.t)} · ${a.gente.length}/${a.min}${fl>0?' <i>faltan '+fl+'</i>':''}<b>${esc(a.titulo)}</b></button>`}).join(''):'<p>Sin actividades</p>'}</div>`;
+ }).join('');
+ $('cal').innerHTML=`<div class="calh"><h3>${title} <small style="font-weight:500;color:var(--mute);font-size:15px">${f(days[0])} – ${f(days[6])}</small></h3><div><button type="button" class="btn" data-w="-1">Anterior</button><button type="button" class="btn" data-w="0" ${S.semana===0?'disabled':''}>Hoy</button><button type="button" class="btn" data-w="1">Siguiente</button></div></div><div class="week">${cols}</div>`;
 }
 function preview(){
  const a=S.acts.find(x=>x.id===S.sel)||S.acts[0];
@@ -175,13 +206,12 @@ function preview(){
  const ty=T[a.tipo]||{n:a.tipo,c:'#888'},n=a.gente.length,f=a.min-n;
  const head=f>0?`se busca gente para <b>${esc(a.titulo)}</b>: faltan ${f} para el mínimo.`:`<b>${esc(a.titulo)}</b> ya tiene el mínimo. ¡A por ello!`;
  const men=a.avisar&&a.avisar!=='Sin mención'?`<span class="men">${esc(a.avisar)}</span> `:'';
- const hm=new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
  $('preview').innerHTML=`<div class="dc" style="--c:${ty.c}">
  <div class="av"><svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><rect x="6" y="14" width="52" height="40" rx="3" fill="#7c6a3e"/><path d="M6 22 58 46" stroke="#4d4224" stroke-width="6"/><path d="M20 30h24" stroke="#e0661b" stroke-width="4"/></svg></div>
- <div><div class="who2"><b style="color:#fff">Tablón</b> <em style="font-style:normal;font-size:11px;background:#5865f2;color:#fff;border-radius:4px;padding:1px 5px">BOT</em> <small style="color:#949ba4">hoy a las ${hm}</small></div><div>${men}${head}</div></div>
+ <div><div><b style="color:#fff">Tablón</b> <em style="font-style:normal;font-size:11px;background:#5865f2;color:#fff;border-radius:4px;padding:1px 5px">BOT</em> <small style="color:#949ba4">hoy a las ${hm(Date.now())}</small></div><div>${men}${head}</div></div>
  <div class="emb"><b class="t">${esc(a.titulo)}</b>${a.nota?`<div>${esc(a.nota)}</div>`:''}
-  <div class="f"><div><b>Cuándo</b>${esc(when(a))}</div><div><b>Dónde</b>${esc(a.region)}</div><div><b>Gente</b>${n} de ${a.min} mín.${a.max?' · máx. '+a.max:''}</div><div><b>Voz</b>${esc(a.voz||'—')}</div><div><b>Tipo</b>${ty.n}</div><div><b>Apuntados</b>${esc(a.gente.join(', ')||'nadie aún')}</div></div>
-  <div class="ft">Creada por ${esc(a.por)}${a.r30?' · recordatorio 30 min antes':''}${a.rep?' · aviso cada hora si falta gente':''}</div></div>
+  <div class="f"><div><b>Cuándo</b>${esc(when(a))}</div><div><b>Dónde</b>${esc(a.region)}</div><div><b>Gente</b>${n} de ${a.min} mín.${a.max?' · máx. '+a.max:''}</div><div><b>Voz</b>${esc(a.voz||'—')}</div><div><b>Tipo</b>${ty.n}</div><div><b>Apuntados</b>${esc(a.gente.join(', ')||'nadie aún')}</div>${a.puestos.length?`<div style="grid-column:1/-1"><b>Puestos</b>${esc(a.puestos.map(q=>`${q.n}: ${used(a,q.n)}/${q.c}`).join(' · '))}</div>`:''}</div>
+  <div class="ft">Creada por ${esc(a.por)}${a.cada?' · '+repTxt(a).toLowerCase():''}${a.r30?' · recordatorio 30 min antes':''}${a.rep?' · aviso cada hora si falta gente':''}</div></div>
  <div class="dcb"><span class="g">Apuntarme</span><span>Salir</span><span>Ver en la web</span></div>
 </div>`;
 }
@@ -194,77 +224,146 @@ function perms(){
 let tt;
 function toast(s){const e=$('toast');e.textContent=s;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),3600)}
 
-// ---------- formulario ----------
-const pad=n=>String(n).padStart(2,'0');
-const dtl=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
-const FIELDS=['f-plant','f-titulo','f-tipo','f-region','f-cuando','f-dur','f-min','f-max','f-voz','f-avisar','f-ahora','f-r30','f-rep','f-nota'];
-const val=e=>e.type==='checkbox'?e.checked:e.value;
-function setv(id,v){const e=$(id);if(e.type==='checkbox')e.checked=!!v;else e.value=v??''}
-function warn(){
- const t=$('f-tipo').value,ok=can(S.rol,t);
- $('fwarn').hidden=ok;$('fwarn').textContent=ok?'':`Tu rango (${RN[S.rol]}) no puede crear actividades de tipo ${T[t].n}. Elige otro tipo o pídeselo a un oficial.`;
- $('fok').disabled=!ok;$('f-cuando').disabled=$('f-ahora').checked;
+// ---------- ventanas (detalle, puestos, cancelar, cuenta) ----------
+function dlg(html){DET='';$('infob').innerHTML=html;if(!$('info').open)$('info').showModal()}
+function detail(a){
+ DET=a.id;
+ $('infob').innerHTML=`<h2>${esc(a.titulo)}</h2>${card(a,true)}<div class="fa"><button class="btn" type="button" data-close="1">Cerrar</button></div>`;
+ if(!$('info').open)$('info').showModal();
 }
-function applyPlant(i){
- const p=PL[i];if(!p||!p.tipo)return;
- setv('f-titulo',p.titulo);setv('f-tipo',p.tipo);setv('f-min',p.min);setv('f-max',p.max);setv('f-dur',p.dur);setv('f-nota',p.nota);
- if([...$('f-avisar').options].some(o=>o.value===p.avisar))setv('f-avisar',p.avisar);
+function pickPuesto(a){
+ const i=myIdx(a),cur=i>=0?a.gp[i]:null;
+ const opts=a.puestos.map(q=>{const u=a.gp.filter((x,k)=>x===q.n&&k!==i).length,lleno=u>=q.c;return `<button type="button" class="btn" data-ps="${esc(q.n)}" ${lleno?'disabled':''}>${esc(q.n)}<small>${cur===q.n?'tu puesto':lleno?'cubierto':`${q.c-u} libre${q.c-u>1?'s':''}`}</small></button>`}).join('');
+ dlg(`<h2>Elige puesto</h2><p>${esc(a.titulo)} · ${esc(when(a))}</p><div class="pick" data-pa="${esc(a.id)}">${opts}<button type="button" class="btn" data-ps="">Donde haga falta<small>${cur===''?'tu puesto':'sin puesto fijo'}</small></button></div><div class="fa"><button class="btn" type="button" data-close="1">Volver</button></div>`);
 }
-function openForm(urgent,draft){
- $('f-tipo').innerHTML=Object.entries(T).map(([k,v])=>`<option value="${k}" ${can(S.rol,k)?'':'disabled'}>${v.n}${can(S.rol,k)?'':' (sin permiso)'}</option>`).join('');
- $('f-plant').innerHTML=PL.map((p,i)=>`<option value="${i}">${p.n}</option>`).join('');
- $('f-region').innerHTML=REG.map(r=>`<option>${esc(r)}</option>`).join('');
- $('f-avisar').innerHTML=[...(MENC||MENC0),'Sin mención'].map(r=>`<option>${esc(r)}</option>`).join('');
- if(draft){FIELDS.forEach(id=>id in draft&&setv(id,draft[id]))}
- else{
-  $('frm').reset();
-  const first=Object.keys(T).find(k=>can(S.rol,k));
-  const pi=urgent?PL.findIndex(p=>p.tipo==='construccion'&&can(S.rol,'construccion')):PL.findIndex(p=>p.tipo===first);
-  setv('f-plant',Math.max(0,pi));applyPlant(Math.max(0,pi));
-  if(urgent){setv('f-titulo','Hacen falta manos ahora');setv('f-min',3);setv('f-dur',60);setv('f-nota','Estoy con un trabajo que necesita más gente. Venid a voz y os explico.')}
-  if(!can(S.rol,$('f-tipo').value))setv('f-tipo',first);
-  setv('f-cuando',dtl(r15(Date.now()+H)));setv('f-ahora',!!urgent);
- }
- $('ftit').textContent=urgent?'Necesito manos ya':'Nueva actividad';
- warn();
- if(!$('dlg').open)$('dlg').showModal();
- snap();
+function askCancel(a){
+ dlg(`<h2>Cancelar actividad</h2><p><b>${esc(a.titulo)}</b> se repite. ¿Qué quieres cancelar?</p><div class="pick"><button type="button" class="btn" data-xc="${esc(a.id)}|0">Solo esta<small>${esc(when(a))}</small></button><button type="button" class="btn" data-xc="${esc(a.id)}|1">Esta y las siguientes<small>${S.acts.filter(x=>x.serie===a.serie&&x.t>=a.t).length} en total</small></button></div><div class="fa"><button class="btn" type="button" data-close="1">Volver</button></div>`);
 }
-function snap(){S.draft=$('dlg').open?Object.fromEntries(FIELDS.map(id=>[id,val($(id))])):null;save()}
-
-$('frm').addEventListener('input',e=>{if(e.target.id==='f-plant')applyPlant(+e.target.value);warn();snap()});
-$('frm').addEventListener('change',()=>{warn();snap()});
-$('fcancel').addEventListener('click',()=>{$('dlg').close()});
-$('dlg').addEventListener('close',()=>{S.draft=null;save()});
-$('frm').addEventListener('submit',async e=>{
- e.preventDefault();
- const tipo=$('f-tipo').value;if(!can(S.rol,tipo))return;
- const titulo=$('f-titulo').value.trim();if(!titulo){$('f-titulo').focus();return}
- const ahora=$('f-ahora').checked,ct=$('f-cuando').value;
- const t=ahora||!ct?Date.now():+new Date(ct);
- const min=Math.max(1,+$('f-min').value||1),mx=+$('f-max').value||0;
- const a={tipo,titulo,t,dur:+$('f-dur').value,region:$('f-region').value,min,max:mx&&mx>=min?mx:0,voz:$('f-voz').value.trim(),avisar:$('f-avisar').value,r30:$('f-r30').checked,rep:$('f-rep').checked,nota:$('f-nota').value.trim()};
- let made;
- if(LIVE){
-  $('fok').disabled=true;
-  try{made=(await api('/api/actividades','POST',a)).actividad}catch(err){toast(err.message);$('fok').disabled=false;return}
-  $('fok').disabled=false;
- }else made={...a,id:'u'+Date.now(),por:'Tú',rango:S.rol,gente:['Tú']};
- upsert(made);if(!F[S.filtro][1](made))S.filtro='todas';S.tipo='';
- $('dlg').close();render();
- toast(LIVE?'Publicada. El bot la anuncia en Discord.':`Publicada. El bot avisaría a ${a.avisar==='Sin mención'?'el canal':a.avisar} en Discord.`);
-});
-
-// ---------- cuenta ----------
 function showAccount(){
- $('infob').innerHTML=`<h2>${esc(U.name)}</h2><p>Rango: <b>${esc(U.title||RN[U.rank])}</b> · permisos de nivel <b>${esc(RN[U.rank]||U.rank)}</b>. Sale de tus roles en el servidor de Discord y se vuelve a comprobar cada pocos minutos.</p><div class="fa"><button class="btn" type="button" id="icerrar">Cerrar</button><button class="btn pri" type="button" id="isalir">Cerrar sesión</button></div>`;
- $('info').showModal();
+ dlg(`<h2>${esc(U.name)}</h2><p>Rango: <b>${esc(U.title||RN[U.rank])}</b> · permisos de nivel <b>${esc(RN[U.rank]||U.rank)}</b>. Sale de tus roles en el servidor de Discord y se vuelve a comprobar cada pocos minutos.</p><div class="fa"><button class="btn" type="button" data-close="1">Cerrar</button><button class="btn pri" type="button" id="isalir">Cerrar sesión</button></div>`);
 }
 async function logout(){
  $('info').close();
  try{await api('/api/logout','POST',{})}catch(e){}
  logoutLocal();toast('Has cerrado la sesión.');
 }
+$('info').addEventListener('close',()=>{DET=''});
+
+// ---------- acciones ----------
+async function doJoin(a,on,puesto){
+ if(LIVE){
+  try{
+   const r=(await api(`/api/actividades/${encodeURIComponent(a.id)}/apuntar`,on?'POST':'DELETE',on?{puesto}:undefined)).actividad;
+   const was=mine(a);upsert(r);render();
+   toast(!on?'Te has desapuntado.':was?'Puesto cambiado.':r.gente.length===r.min?`¡Mínimo alcanzado! El bot avisa en Discord: ya sois ${r.min}.`:'Apuntado. Te llegará el recordatorio por Discord.');
+  }catch(err){toast(err.message);loadList().catch(()=>{})}
+  return;
+ }
+ const i=myIdx(a);S.sel=a.id;
+ if(!on){a.gente.splice(i,1);a.gp.splice(i,1);toast('Te has desapuntado.')}
+ else if(i>=0){a.gp[i]=puesto||'';toast('Puesto cambiado.')}
+ else{a.gente.push('Tú');a.gp.push(puesto||'');toast(a.gente.length===a.min?`¡Mínimo alcanzado! El bot avisaría: ya sois ${a.min}, podéis salir.`:'Apuntado. Te llegaría recordatorio por Discord.')}
+ render();
+}
+async function doCancel(a,serie){
+ let ids=[a.id];
+ if(LIVE){
+  try{ids=(await api(`/api/actividades/${encodeURIComponent(a.id)}${serie?'?serie=1':''}`,'DELETE')).canceladas||ids}catch(err){toast(err.message);return}
+ }else if(serie)ids=S.acts.filter(x=>x.serie===a.serie&&x.t>=a.t).map(x=>x.id);
+ S.acts=S.acts.filter(x=>!ids.includes(x.id));if(ids.includes(S.sel))S.sel=S.acts[0]?.id||'';
+ if($('info').open)$('info').close();
+ render();
+ toast(ids.length>1?`Canceladas ${ids.length} actividades.`:LIVE?`Cancelada. El bot avisa a los ${a.gente.length} apuntados.`:`Cancelada. El bot avisaría a los ${a.gente.length} apuntados.`);
+}
+
+// ---------- formulario ----------
+const pad=n=>String(n).padStart(2,'0');
+const dtl=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const FIELDS=['f-plant','f-titulo','f-tipo','f-region','f-cuando','f-dur','f-min','f-max','f-voz','f-avisar','f-ahora','f-r30','f-rep','f-nota','f-puestos','f-cada','f-veces'];
+const val=e=>e.type==='checkbox'?e.checked:e.value;
+function setv(id,v){const e=$(id);if(e.type==='checkbox')e.checked=!!v;else e.value=v??''}
+const pTxt=ps=>(ps||[]).map(q=>`${q.n} ${q.c}`).join('\n');
+function pParse(s){const seen=new Set();return String(s||'').split('\n').map(l=>{const m=l.trim().match(/^(.+?)\s*[x×:]?\s*(\d+)?$/);return m?{n:m[1].trim().slice(0,24),c:Math.min(30,Math.max(1,+m[2]||1))}:null}).filter(q=>q&&q.n&&!seen.has(q.n)&&seen.add(q.n)).slice(0,8)}
+let EDIT='';
+function warn(){
+ const t=$('f-tipo').value,old=EDIT&&S.acts.find(x=>x.id===EDIT),ok=can(S.rol,t)||(old&&old.tipo===t);
+ $('fwarn').hidden=ok;$('fwarn').textContent=ok?'':`Tu rango (${RN[S.rol]}) no puede crear actividades de tipo ${T[t].n}. Elige otro tipo o pídeselo a un oficial.`;
+ $('fok').disabled=!ok;$('f-cuando').disabled=$('f-ahora').checked;
+ $('l-cada').hidden=!!EDIT;$('l-veces').hidden=!!EDIT||!$('f-cada').value;
+}
+function applyPlant(i){
+ const p=PL[i];if(!p||!p.tipo)return;
+ setv('f-titulo',p.titulo);setv('f-tipo',p.tipo);setv('f-min',p.min);setv('f-max',p.max);setv('f-dur',p.dur);setv('f-nota',p.nota);setv('f-puestos',p.puestos);setv('f-cada',p.cada||'');
+ if([...$('f-avisar').options].some(o=>o.value===p.avisar))setv('f-avisar',p.avisar);
+}
+function openForm(urgent,draft,edit){
+ EDIT=edit?edit.id:(draft&&draft._edit)||'';
+ const old=EDIT&&S.acts.find(x=>x.id===EDIT);if(EDIT&&!old)EDIT='';
+ $('f-tipo').innerHTML=Object.entries(T).map(([k,v])=>{const ok=can(S.rol,k)||(old&&old.tipo===k);return `<option value="${k}" ${ok?'':'disabled'}>${v.n}${ok?'':' (sin permiso)'}</option>`}).join('');
+ $('f-plant').innerHTML=PL.map((p,i)=>`<option value="${i}">${p.n}</option>`).join('');
+ $('f-region').innerHTML=REG.map(r=>`<option>${esc(r)}</option>`).join('');
+ $('f-avisar').innerHTML=[...(MENC||MENC0),'Sin mención'].map(r=>`<option>${esc(r)}</option>`).join('');
+ $('f-plant').closest('label').hidden=!!EDIT;
+ if(draft){FIELDS.forEach(id=>id in draft&&setv(id,draft[id]))}
+ else if(old){
+  $('frm').reset();
+  setv('f-titulo',old.titulo);setv('f-tipo',old.tipo);setv('f-dur',old.dur);setv('f-min',old.min);setv('f-max',old.max||'');setv('f-voz',old.voz);setv('f-nota',old.nota);setv('f-puestos',pTxt(old.puestos));
+  if(![...$('f-region').options].some(o=>o.value===old.region))$('f-region').insertAdjacentHTML('beforeend',`<option>${esc(old.region)}</option>`);setv('f-region',old.region);
+  if(![...$('f-avisar').options].some(o=>o.value===old.avisar))$('f-avisar').insertAdjacentHTML('beforeend',`<option>${esc(old.avisar)}</option>`);setv('f-avisar',old.avisar);
+  setv('f-cuando',dtl(old.t));setv('f-ahora',false);setv('f-r30',old.r30);setv('f-rep',old.rep);setv('f-cada','');
+ }else{
+  $('frm').reset();
+  const first=Object.keys(T).find(k=>can(S.rol,k));
+  const pi=urgent?PL.findIndex(p=>p.tipo==='construccion'&&can(S.rol,'construccion')):PL.findIndex(p=>p.tipo===first);
+  setv('f-plant',Math.max(0,pi));applyPlant(Math.max(0,pi));
+  if(urgent){setv('f-titulo','Hacen falta manos ahora');setv('f-min',3);setv('f-dur',60);setv('f-puestos','');setv('f-cada','');setv('f-nota','Estoy con un trabajo que necesita más gente. Venid a voz y os explico.')}
+  if(!can(S.rol,$('f-tipo').value))setv('f-tipo',first);
+  setv('f-cuando',dtl(r15(Date.now()+H)));setv('f-ahora',!!urgent);
+ }
+ $('ftit').textContent=EDIT?'Editar actividad':urgent?'Necesito manos ya':'Nueva actividad';
+ $('fok').textContent=EDIT?'Guardar cambios':'Publicar';
+ warn();
+ if($('info').open)$('info').close();
+ if(!$('dlg').open)$('dlg').showModal();
+ snap();
+}
+function snap(){S.draft=$('dlg').open?{...Object.fromEntries(FIELDS.map(id=>[id,val($(id))])),_edit:EDIT}:null;save()}
+
+$('frm').addEventListener('input',e=>{if(e.target.id==='f-plant')applyPlant(+e.target.value);warn();snap()});
+$('frm').addEventListener('change',()=>{warn();snap()});
+$('fcancel').addEventListener('click',()=>{$('dlg').close()});
+$('dlg').addEventListener('close',()=>{S.draft=null;EDIT='';save()});
+$('frm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const tipo=$('f-tipo').value,old=EDIT&&S.acts.find(x=>x.id===EDIT);
+ if(!can(S.rol,tipo)&&!(old&&old.tipo===tipo))return;
+ const titulo=$('f-titulo').value.trim();if(!titulo){$('f-titulo').focus();return}
+ const ahora=$('f-ahora').checked,ct=$('f-cuando').value;
+ const t=ahora||!ct?Date.now():+new Date(ct);
+ const min=Math.max(1,+$('f-min').value||1),mx=+$('f-max').value||0;
+ const a={tipo,titulo,t,dur:+$('f-dur').value,region:$('f-region').value,min,max:mx&&mx>=min?mx:0,voz:$('f-voz').value.trim(),avisar:$('f-avisar').value,r30:$('f-r30').checked,rep:$('f-rep').checked,nota:$('f-nota').value.trim(),puestos:pParse($('f-puestos').value)};
+ const cada=old?'':$('f-cada').value,veces=cada?Math.min(12,Math.max(2,+$('f-veces').value||4)):1;
+ const ts=[...Array(veces)].map((_,i)=>addDays(t,i*(cada==='dia'?1:7)));
+ let made=[];
+ $('fok').disabled=true;
+ try{
+  if(LIVE){
+   if(old)made=[(await api(`/api/actividades/${encodeURIComponent(old.id)}`,'PUT',a)).actividad];
+   else made=(await api('/api/actividades','POST',{...a,cada,ts})).actividades;
+  }else if(old){
+   const names=a.puestos.map(q=>q.n);
+   made=[{...old,...a,gp:old.gp.map(x=>names.includes(x)?x:'')}];
+  }else{
+   const serie=veces>1?'u'+Date.now():'';
+   made=ts.map((x,i)=>({...a,t:x,id:'u'+Date.now()+'-'+i,por:'Tú',rango:S.rol,rtitulo:'',gente:['Tú'],gp:[''],serie,cada:serie?cada:''}));
+  }
+ }catch(err){toast(err.message);$('fok').disabled=false;return}
+ $('fok').disabled=false;
+ made.forEach(upsert);S.sel=made[0].id;
+ if(!F[S.filtro][1](made[0]))S.filtro='todas';S.tipo='';
+ $('dlg').close();render();
+ toast(old?'Cambios guardados.':made.length>1?`Publicadas ${made.length} actividades (${cada==='dia'?'cada día':'cada semana'}).`:LIVE?'Publicada. El bot la anuncia en Discord.':`Publicada. El bot avisaría a ${a.avisar==='Sin mención'?'el canal':a.avisar} en Discord.`);
+});
 
 // ---------- eventos ----------
 $('rol').addEventListener('change',e=>{S.rol=e.target.value;render()});
@@ -273,37 +372,34 @@ $('manos').addEventListener('click',()=>openForm(true));
 $('reset').addEventListener('click',()=>{S=fresh();render();toast('Datos de ejemplo restaurados.')});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button,input[data-p]');if(!b)return;
- const d=b.dataset;
+ const d=b.dataset,find=id=>S.acts.find(x=>x.id===id);
  if(b.id==='login'||b.id==='login2'){location.href=API+'/login';return}
  if(b.id==='yo'){showAccount();return}
- if(b.id==='icerrar'){$('info').close();return}
  if(b.id==='isalir'){logout();return}
- if(d.f){S.filtro=d.f;render()}
+ if(d.close){$('info').close();return}
+ if(d.vista){S.vista=d.vista;render()}
+ else if(d.w!==undefined){S.semana=d.w==='0'?0:S.semana+(+d.w);render()}
+ else if(d.f){S.filtro=d.f;render()}
  else if('t' in d){S.tipo=d.t;render()}
+ else if(d.d){const a=find(d.d);if(a){S.sel=a.id;detail(a);preview()}}
  else if(d.p){
   const[r,k]=d.p.split('|'),l=S.perm[r]=S.perm[r]||[];b.checked?l.includes(k)||l.push(k):l.splice(l.indexOf(k),1);render();
   if(LIVE){try{S.perm=(await api('/api/permisos','PUT',{perms:S.perm})).perms;toast('Permisos guardados.')}catch(err){toast(err.message);loadLive()}render()}
  }
  else if(d.j){
-  const a=S.acts.find(x=>x.id===d.j);if(!a)return;S.sel=a.id;const on=!mine(a);
-  if(LIVE){
-   b.disabled=true;
-   try{const r=(await api(`/api/actividades/${encodeURIComponent(a.id)}/apuntar`,on?'POST':'DELETE')).actividad;upsert(r);render();
-    toast(!on?'Te has desapuntado.':r.gente.length===r.min?`¡Mínimo alcanzado! El bot avisa en Discord: ya sois ${r.min}.`:'Apuntado. Te llegará el recordatorio por Discord.')}
-   catch(err){toast(err.message);b.disabled=false;loadList().catch(()=>{})}
-   return;
-  }
-  if(!on){a.gente=a.gente.filter(p=>p!=='Tú');toast('Te has desapuntado.')}
-  else{a.gente.push('Tú');toast(a.gente.length===a.min?`¡Mínimo alcanzado! El bot avisaría: ya sois ${a.min}, podéis salir.`:'Apuntado. Te llegaría recordatorio por Discord.')}
-  render()}
+  const a=find(d.j);if(!a)return;S.sel=a.id;
+  if(mine(a)){b.disabled=true;await doJoin(a,false);return}
+  if(a.puestos.length){pickPuesto(a);return}
+  b.disabled=true;await doJoin(a,true,'');
+ }
+ else if(d.pk){const a=find(d.pk);if(a)pickPuesto(a)}
+ else if(d.ps!==undefined){const a=find(b.closest('[data-pa]')?.dataset.pa);$('info').close();if(a)await doJoin(a,true,d.ps)}
  else if(d.v){S.sel=d.v;render();if(innerWidth<980)$('preview').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
- else if(d.x){
-  const a=S.acts.find(x=>x.id===d.x);if(!a)return;
-  if(LIVE){b.disabled=true;try{await api(`/api/actividades/${encodeURIComponent(a.id)}`,'DELETE')}catch(err){toast(err.message);b.disabled=false;return}}
-  S.acts=S.acts.filter(x=>x.id!==d.x);if(S.sel===d.x)S.sel=S.acts[0]?.id;render();
-  toast(LIVE?`Cancelada. El bot avisa a los ${a.gente.length} apuntados.`:`Cancelada. El bot avisaría a los ${a.gente.length} apuntados.`)}
+ else if(d.e){const a=find(d.e);if(a)openForm(false,null,a)}
+ else if(d.x){const a=find(d.x);if(!a)return;if(a.serie&&S.acts.some(x=>x.serie===a.serie&&x.id!==a.id&&x.t>a.t))askCancel(a);else{b.disabled=true;await doCancel(a,false)}}
+ else if(d.xc){const[id,s]=d.xc.split('|'),a=find(id);if(a)await doCancel(a,s==='1')}
 });
-addEventListener('claude:export',e=>e.detail.setRows('#lista',S.acts.map(a=>({Actividad:a.titulo,Tipo:(T[a.tipo]||{}).n,'Cuándo':when(a),'Región':a.region,'Mínimo':a.min,'Máximo':a.max||'',Apuntados:a.gente.join(', '),Estado:status(a)[0],Creada_por:a.por,Nota:a.nota}))));
+addEventListener('claude:export',e=>e.detail.setRows('#lista',S.acts.map(a=>({Actividad:a.titulo,Tipo:(T[a.tipo]||{}).n,'Cuándo':when(a),'Región':a.region,'Mínimo':a.min,'Máximo':a.max||'',Puestos:a.puestos.map(q=>`${q.n} ${used(a,q.n)}/${q.c}`).join(', '),Apuntados:a.gente.map((p,i)=>a.gp[i]?`${p} (${a.gp[i]})`:p).join(', '),Estado:status(a)[0],Repite:repTxt(a),Creada_por:a.por,Nota:a.nota}))));
 
 function start(d){
  load(d);
@@ -311,7 +407,7 @@ function start(d){
  const dr=S.draft;
  if(LIVE)loadLive().then(()=>{if(dr&&U)openForm(false,dr)});
  else if(dr)openForm(false,dr);
- setInterval(()=>{if(LIVE&&U&&!document.hidden&&!$('dlg').open)loadList().catch(()=>{});else render()},LIVE?30e3:60e3);
+ setInterval(()=>{if(LIVE&&U&&!document.hidden&&!$('dlg').open&&!$('info').open)loadList().catch(()=>{});else render()},LIVE?30e3:60e3);
 }
 window.claude?.hot?.snapshot(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
