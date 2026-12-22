@@ -154,6 +154,8 @@ function messageFor(env, a, { ping = false } = {}) {
         { name: 'Gente', value: `${n} de ${a.min} mín.${a.max ? ` · máx. ${a.max}` : ''}`, inline: true },
         { name: 'Voz', value: a.voz || '—', inline: true },
         { name: 'Tipo', value: tn, inline: true },
+        ...(a.dir[0] ? [{ name: 'Comandante', value: a.dir[0], inline: true }] : []),
+        ...(a.dir[1] || a.dir[2] ? [{ name: a.dir[1] && a.dir[2] ? 'Subcomandantes' : 'Subcomandante', value: a.dir.slice(1).filter(Boolean).join(', '), inline: true }] : []),
         ...(a.mapa.e ? [{ name: 'Punto de encuentro', value: `${a.mapa.e.t ? 'Cerca de ' + a.mapa.e.t : 'Marcado en el mapa'} (${a.region || '—'})`, inline: true }] : []),
         ...(a.mapa.d ? [{ name: 'Destino', value: a.mapa.d.t ? 'Cerca de ' + a.mapa.d.t : 'Marcado en el mapa', inline: true }] : []),
         ...(a.aportes.some(q => q.k === 'veh') ? [{ name: 'Vehículos', value: a.aportes.filter(q => q.k === 'veh').map(q => { const w = a.lleva.filter(c => c.i === 'veh|' + q.n); return `${q.n} ${w.length}/${q.c}${w.length ? ' (' + w.map(c => c.name).join(', ') + ')' : ''}`; }).join('\n').slice(0, 1000) }] : []),
@@ -218,7 +220,7 @@ async function getActivities(env, where, binds) {
       por: a.por || '—', porId: a.creator_id, rango: a.rango || '', rtitulo: a.rtitle || '',
       gente: mine.map(s => s.name), ids: mine.map(s => s.id), gp: mine.map(s => s.puesto || ''),
       puestos: parse(a.puestos, []), serie: a.serie || '', cada: a.cada || '',
-      mapa: parse(a.mapa, {}), aportes: parse(a.aportes, []),
+      mapa: parse(a.mapa, {}), aportes: parse(a.aportes, []), dir: parse(a.dir, []),
       lleva: cl.filter(c => c.activity_id === a.id).map(c => ({ i: c.item, id: c.id, name: c.name })),
       _men: avis[a.avisar], msg_id: a.msg_id, min_sent: a.min_sent, r30_sent: a.r30_sent, last_rep: a.last_rep, closed: a.closed,
     };
@@ -254,8 +256,10 @@ async function fields(env, user, body, old) {
   const aportes = (Array.isArray(body.aportes) ? body.aportes : []).map(q => ({
     k: q && q.k === 'veh' ? 'veh' : 'mat', n: str(q && q.n, 60), c: Math.min(9999, Math.max(1, Math.floor(Number(q && q.c) || 1))),
   })).filter(q => q.n && !seen2.has(q.k + '|' + q.n) && seen2.add(q.k + '|' + q.n)).slice(0, 16);
+  // Quién dirige: el primero es el comandante y los otros dos, subcomandantes ('' = sin asignar)
+  const dir = [0, 1, 2].map(i => str(Array.isArray(body.dir) ? body.dir[i] : '', 40));
   return {
-    mapa, aportes,
+    mapa, aportes, dir,
     tipo, titulo, t, dur: DURS.includes(Number(body.dur)) ? Number(body.dur) : 60, min, max,
     region: str(body.region, 40), voz: str(body.voz, 30), avisar: str(body.avisar, 30), nota: str(body.nota, 300),
     r30: body.r30 ? 1 : 0, rep: body.rep ? 1 : 0, puestos,
@@ -416,10 +420,10 @@ async function route(req, env, ctx) {
     const ids = ts.map(() => rand(6));
     await env.DB.batch(ts.flatMap((t, i) => [
       env.DB.prepare(
-        `INSERT INTO activities (id,tipo,titulo,t,dur,region,min,max,voz,avisar,nota,r30,rep,creator_id,created,last_rep,min_sent,puestos,serie,cada,mapa,aportes)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18,?19,?20,?21)`
+        `INSERT INTO activities (id,tipo,titulo,t,dur,region,min,max,voz,avisar,nota,r30,rep,creator_id,created,last_rep,min_sent,puestos,serie,cada,mapa,aportes,dir)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17,?18,?19,?20,?21,?22)`
       ).bind(ids[i], f.tipo, f.titulo, t, f.dur, f.region, f.min, f.max, f.voz, f.avisar, f.nota, f.r30, f.rep, user.id, now,
-        f.min <= 1 ? 1 : 0, JSON.stringify(f.puestos), serie, serie ? cada : '', JSON.stringify(f.mapa), JSON.stringify(f.aportes)),
+        f.min <= 1 ? 1 : 0, JSON.stringify(f.puestos), serie, serie ? cada : '', JSON.stringify(f.mapa), JSON.stringify(f.aportes), JSON.stringify(f.dir)),
       env.DB.prepare('INSERT INTO signups (activity_id,user_id,created) VALUES (?1,?2,?3)').bind(ids[i], user.id, now),
     ]));
     const list = await getActivities(env, `a.id IN (${ids.map(() => '?').join(',')})`, ids);
@@ -436,10 +440,10 @@ async function route(req, env, ctx) {
     const names = f.puestos.map(q => q.n);
     await env.DB.batch([
       env.DB.prepare(
-        `UPDATE activities SET tipo=?2,titulo=?3,t=?4,dur=?5,region=?6,min=?7,max=?8,voz=?9,avisar=?10,nota=?11,r30=?12,rep=?13,puestos=?14,mapa=?15,aportes=?16,
+        `UPDATE activities SET tipo=?2,titulo=?3,t=?4,dur=?5,region=?6,min=?7,max=?8,voz=?9,avisar=?10,nota=?11,r30=?12,rep=?13,puestos=?14,mapa=?15,aportes=?16,dir=?17,
          r30_sent=CASE WHEN t=?4 THEN r30_sent ELSE 0 END, closed=0 WHERE id=?1`
       ).bind(a.id, f.tipo, f.titulo, f.t, f.dur, f.region, f.min, f.max, f.voz, f.avisar, f.nota, f.r30, f.rep, JSON.stringify(f.puestos),
-        JSON.stringify(f.mapa), JSON.stringify(f.aportes)),
+        JSON.stringify(f.mapa), JSON.stringify(f.aportes), JSON.stringify(f.dir)),
       env.DB.prepare(`DELETE FROM claims WHERE activity_id=?1 AND item NOT IN (SELECT value FROM json_each(?2))`)
         .bind(a.id, JSON.stringify(f.aportes.map(q => q.k + '|' + q.n))),
       env.DB.prepare(`UPDATE signups SET puesto='' WHERE activity_id=?1 AND puesto<>'' AND puesto NOT IN (SELECT value FROM json_each(?2))`)

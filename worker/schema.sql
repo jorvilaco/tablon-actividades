@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS activities (
   serie TEXT NOT NULL DEFAULT '',     -- id común de las que se repiten
   cada TEXT NOT NULL DEFAULT '',      -- dia | semana
   mapa TEXT NOT NULL DEFAULT '',      -- JSON {e:{x,y,t}, d:{x,y,t}} encuentro y destino (0..1)
-  aportes TEXT NOT NULL DEFAULT ''    -- JSON [{k:'veh'|'mat', n, c}]
+  aportes TEXT NOT NULL DEFAULT '',   -- JSON [{k:'veh'|'mat', n, c}]
+  dir TEXT NOT NULL DEFAULT ''        -- JSON [comandante, subcomandante, subcomandante]
 );
 CREATE INDEX IF NOT EXISTS activities_t ON activities (t);
 

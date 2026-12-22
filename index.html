@@ -315,7 +315,11 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
    <label class="f">Máximo (opcional)<input id="f-max" type="number" min="1" max="99"></label>
    <label class="f">Canal de voz<input id="f-voz" maxlength="30" placeholder="Ej. Logística 1"></label>
    <label class="f">Avisar a<select id="f-avisar"><option>@Regimiento</option><option>@Logística</option><option>@Constructores</option><option>@Reclutas</option><option>@Partisanos</option><option>Sin mención</option></select></label>
-   <div class="w ck"><label><input type="checkbox" id="f-ahora">Empieza ahora mismo</label><label><input type="checkbox" id="f-r30" checked>Recordar 30 min antes</label><label><input type="checkbox" id="f-rep" checked>Repetir aviso cada hora si falta gente</label></div>
+   <label class="f w">Comandante<input id="f-com" maxlength="40" list="gente" autocomplete="off" placeholder="Quién la dirige"></label>
+  <label class="f">Subcomandante (opcional)<input id="f-sub1" maxlength="40" list="gente" autocomplete="off"></label>
+  <label class="f">Otro subcomandante (opcional)<input id="f-sub2" maxlength="40" list="gente" autocomplete="off"></label>
+  <datalist id="gente"></datalist>
+  <div class="w ck"><label><input type="checkbox" id="f-ahora">Empieza ahora mismo</label><label><input type="checkbox" id="f-r30" checked>Recordar 30 min antes</label><label><input type="checkbox" id="f-rep" checked>Repetir aviso cada hora si falta gente</label></div>
    <label class="f w">Qué hace falta<textarea id="f-nota" rows="3" maxlength="300" placeholder="Material, vehículos, punto de encuentro…"></textarea></label>
    <div class="w" id="f-mapbox"><div class="mtools"><button type="button" data-mm="e" aria-pressed="true">Punto de encuentro</button><button type="button" data-mm="d" aria-pressed="false">Destino (viajes)</button><button type="button" data-mm="x">Quitar puntos</button></div><div id="f-map"></div><p class="hint" id="f-maptxt"></p><input type="hidden" id="f-mapa"></div>
    <div class="fl"><label class="f">Vehículos (uno por línea con cuántos)<textarea id="f-veh" rows="4" placeholder="Camión 2&#10;Tanque ligero 1"></textarea></label><button type="button" class="mini" data-lista="veh" data-para="f-veh">Elegir de la lista</button></div>
