@@ -336,13 +336,13 @@ async function ajuDo(b){
 let PORT={},AV={antes:30,cada:1};
 const txtAntes=m=>m===60?'1 h':m+' min',txtCada=h=>h===1?'cada hora':`cada ${h} horas`;
 // Una generación por línea: «Nombre: persona, persona»
-const OFI='Primera Generación: Loga, Loboro, bilblack, Escorpion, darender\nSegunda Generación: Sota, warwizar\nTercera Generación: Chipa, Guazo, Alfa, Aba, Slip, Chiunder, Cindor\nCuarta Generación: Zolvil, Ocho, Pinga, rotten\nQuinta Generación: Makkinius, Pepo, Galaxy, Otton, Blackrazor, Kemolo, AguMan, Trom\nSexta Generación: Jp, Deccoco, Eduardo, Aguillar, Homelo, Etrius, Derpy\nSéptima Generación: Mexican, Jhonspace, Deccida, Nova\nOctava Generación: Overstein, 123, Edwin\nNovena Generación: Tatto, Fran, Sanchez, Alex\nDécima Generación: Emilio, Miguii, Coletas\nUndécima Generación: Neyru, JAntonio\nDuodécima Generación: Kaos, Javoncio\nDecimotercera Generación: Gatero, Medicodelapala, Quettatos, Drinka\nDecimocuarta Generación: Cancervero, Pela, EzeMartinez\nDecimoquinta Generación (Generación Maldita): Salva, Pablo, DonManue\nDecimosexta Generación: Lazzar';
+const OFI='Primera Generación: Loga, Loboro, bilblack, Escorpion, darender\nSegunda Generación: Sota, warwizar\nTercera Generación: Chipa, Guazo, Alfa, Aba, Slip, Chiunder, Cindor\nCuarta Generación: Zolvil, Ocho, Pinga, rotten\nQuinta Generación: Makkinius, Pepo, Galaxy, Otton, Blackrazor, Kemolo, AguMan, Trom\nSexta Generación: Jp, Deccoco, Eduardo, Aguillar, Homelo, Etrius, Derpy\nSéptima Generación: Mexican, Jhonspace, Deccida, Nova\nOctava Generación: Overstein, 123, Edwin\nNovena Generación: Tatto, Fran, Sanchez, Alex\nDécima Generación: Emilio, Miguii, Coletas\nUndécima Generación: Neyru, JAntonio\nDuodécima Generación: Kaos, Javoncio\nDecimotercera Generación: Gatero, Medicodelapala, Quettatos, Drinka\nDecimocuarta Generación: Cancervero, Pela, EzeMartinez\nDecimoquinta Generación: Salva, Pablo, DonManue\nDecimosexta Generación: Lazzar';
 const PDEF={oficiales:OFI,lema:'Regimiento de habla hispana de Foxhole',quienes:$('p-quienes').textContent,hacemos:$('p-hacemos').textContent,unirse:[...$('p-unirse').children].map(l=>l.textContent).join('\n'),discord:''};
 const portada=p=>Object.fromEntries(Object.entries(PDEF).map(([k,v])=>[k,k==='oficiales'?p?.[k]??v:p&&p[k]||v]));
 const romano=n=>[[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']].reduce((r,[v,l])=>{while(n>=v){r+=l;n-=v}return r},'');
-function escudo(n,rojo){
+function escudo(n){
  const r=romano(n),p=k=>[[100,4],[178,38],[171,150],[100,212],[29,150],[22,38]].map(([x,y])=>`${(100+(x-100)*k).toFixed(1)},${(106+(y-106)*k).toFixed(1)}`).join(' ');
- return `<svg viewBox="18 0 164 216" aria-hidden="true"><polygon points="${p(1)}" fill="#0b1420"/><polygon points="${p(.94)}" fill="#f0b04d"/><polygon points="${p(.82)}" fill="#0b1420"/><polygon points="${p(.78)}" fill="${rojo?'#8f2a1f':'#2f4d63'}"/><text x="100" y="${r.length>4?123:127}" text-anchor="middle" font-family="Saira Semi Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="${r.length>4?50:r.length>3?52:62}" fill="#f1efe8">${r}</text></svg>`;
+ return `<svg viewBox="18 0 164 216" aria-hidden="true"><polygon points="${p(1)}" fill="#0b1420"/><polygon points="${p(.94)}" fill="#f0b04d"/><polygon points="${p(.82)}" fill="#0b1420"/><polygon points="${p(.78)}" fill="#2f4d63"/><text x="100" y="${r.length>4?123:127}" text-anchor="middle" font-family="Saira Semi Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="${r.length>4?50:r.length>3?52:62}" fill="#f1efe8">${r}</text></svg>`;
 }
 function pintaPortada(fuera){
  const p=portada(PORT);
@@ -353,7 +353,7 @@ function pintaPortada(fuera){
  $('p-unirse').innerHTML=p.unirse.split('\n').filter(x=>x.trim()).map(x=>`<li>${esc(x.trim())}</li>`).join('');
  const gen=p.oficiales.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.indexOf(':');return [i<0?'':l.slice(0,i).trim(),l.slice(i+1).split(',').map(x=>x.trim()).filter(Boolean)]}).filter(g=>g[1].length);
  $('p-ofi').hidden=!fuera||!gen.length;
- $('p-oficiales').innerHTML=gen.map(([t,n],i)=>{const m=t.match(/^(.*?)\s*\((.+)\)$/);return `<li>${escudo(i+1,/maldit/i.test(t))}<div>${t?`<h3>${esc(m?m[1]:t)}${m?`<em>${esc(m[2])}</em>`:''}</h3>`:''}<p>${n.map(x=>`<span>${esc(x)}</span>`).join('')}</p></div></li>`}).join('');
+ $('p-oficiales').innerHTML=gen.map(([t,n],i)=>{const m=t.match(/^(.*?)\s*\((.+)\)$/);return `<li>${escudo(i+1)}<div>${t?`<h3>${esc(m?m[1]:t)}${m?`<em>${esc(m[2])}</em>`:''}</h3>`:''}<p>${n.map(x=>`<span>${esc(x)}</span>`).join('')}</p></div></li>`}).join('');
  const ok=/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/.test(p.discord);
  document.querySelectorAll('.p-dc').forEach(a=>{a.hidden=!fuera||!ok;if(ok)a.href=p.discord});
  document.querySelectorAll('[data-av]').forEach(s=>{s.textContent=s.dataset.av==='antes'?txtAntes(AV.antes):txtCada(AV.cada)});
