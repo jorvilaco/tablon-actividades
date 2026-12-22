@@ -158,8 +158,10 @@ label.f input,label.f select,label.f textarea{font-weight:400;padding:9px 10px;m
 .honor h3{font-size:17px;color:var(--oro);margin:0 0 4px}.honor h3 em{font-style:normal;display:inline-block;color:#ff9c8e;margin-left:8px}
 .honor li p{margin:0;font:700 clamp(20px,2vw,24px)/1.35 var(--hd);display:flex;flex-wrap:wrap;gap:0 10px}
 .honor li p span{overflow-wrap:anywhere}.honor li p span:not(:last-child)::after{content:"";display:inline-block;width:7px;height:7px;margin-left:10px;vertical-align:.16em;background:var(--oro);transform:rotate(45deg)}
+.honor li.gral{grid-column:1/-1;grid-template-columns:96px minmax(0,1fr);gap:24px;padding:22px 0;border-top:0}.honor li.gral>svg{width:96px}
+.honor .gral h3{font-size:21px}.honor .gral p{font:400 clamp(40px,6vw,64px)/1 "Saira Stencil One",Impact,sans-serif}
 @media(max-width:860px){.honor ol{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:520px){.honor header{gap:14px}.honor li{grid-template-columns:50px minmax(0,1fr);gap:14px;padding:14px 0}.honor li>svg{width:50px}}
+@media(max-width:520px){.honor header{gap:14px}.honor li{grid-template-columns:50px minmax(0,1fr);gap:14px;padding:14px 0}.honor li>svg{width:50px}.honor li.gral{grid-template-columns:74px minmax(0,1fr);gap:16px}.honor li.gral>svg{width:74px}}
 .pu{margin:0;padding:0;list-style:none;counter-reset:p;display:grid;gap:12px}
 .pu li{counter-increment:p;display:flex;gap:14px;align-items:center;font-size:18px}
 .pu li::before{content:counter(p);flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--oro);color:#13202f;font:700 21px/1 var(--hd)}
