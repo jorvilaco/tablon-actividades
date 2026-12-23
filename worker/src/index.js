@@ -1,6 +1,8 @@
 // Tablón de actividades: API, login con Discord, bot y recordatorios.
 // Corre en Cloudflare Workers con una base de datos D1 (binding DB).
 
+import REGIONES from '../../mapas/regiones.json';
+
 const TIPOS = {
   logistica: ['Logística', 0xc48a1d],
   recursos: ['Recursos y farmeo', 0x6b8a2e],
@@ -54,6 +56,7 @@ const rand = (n = 24) => [...crypto.getRandomValues(new Uint8Array(n))].map(b =>
 const parse = (s, d) => { try { return JSON.parse(s || ''); } catch { return d; } };
 
 // ---------- ajustes ----------
+const PUBLICO = { logistica: 'todo', recursos: 'todo', construccion: 'todo', partisanos: 'dia', instruccion: 'todo', operacion: 'dia' };
 // Valores de partida: wrangler.toml. Lo que guarden los altos cargos en la web (tabla ajustes) manda sobre ellos.
 async function withConfig(env) {
   const { results } = await env.DB.prepare('SELECT k, v FROM ajustes').all();
@@ -67,6 +70,8 @@ async function withConfig(env) {
     menciones: a.menciones || Object.entries(parse(env.MENCIONES, {})).map(([n, r]) => ({ n, r })),
     avisos: { antes: 30, cada: 1, ...a.avisos },
     portada: a.portada || {},
+    // Qué ve de cada tipo quien no ha entrado: 'todo' (título, día y hora), 'dia' (tipo y día) o 'no'
+    publico: { ...PUBLICO, ...a.publico },
     // En pruebas todo sale por CHANNEL_ID y no se menciona a ningún rol. Solo lo cambia quien lleva la web.
     pruebas: a.pruebas !== false,
   };
@@ -206,7 +211,7 @@ function messageFor(env, a, { ping = false } = {}) {
         { type: 2, style: 3, label: a.texto ? `Apuntarme (${n}${a.max ? '/' + a.max : ''})` : 'Apuntarme', custom_id: 'join:' + a.id },
         { type: 2, style: 2, label: 'Salir', custom_id: 'leave:' + a.id },
       ]),
-      { type: 2, style: 5, label: 'Ver en la web', url: env.FRONTEND_URL },
+      { type: 2, style: 5, label: 'Ver en la web', url: env.FRONTEND_URL + 'actividades' },
     ],
   }];
   const quien = ping && men ? { roles: [a._men] } : { parse: [] };
@@ -220,7 +225,7 @@ function messageFor(env, a, { ping = false } = {}) {
     allowed_mentions: quien,
     embeds: [{
       title: a.titulo,
-      url: env.FRONTEND_URL,
+      url: env.FRONTEND_URL + 'actividades',
       description: a.nota || undefined,
       color,
       thumbnail: { url: env.FRONTEND_URL + 'img/logo-discord.png' },
@@ -504,6 +509,9 @@ async function route(req, env, ctx) {
   // Lo único que se puede leer sin entrar: los textos de la portada
   if (p === '/api/portada' && m === 'GET') return json(env, { portada: env.cfg.portada });
 
+  // Portada y agenda para quien no es miembro. Nunca salen lugares, nombres, notas ni material.
+  if (p === '/api/publico' && m === 'GET') return json(env, { portada: env.cfg.portada, actividades: await agenda(env) });
+
   // La propaganda la lee cualquiera; si hay sesión, se dice además qué puede tocar
   if (p === '/api/propaganda' && m === 'GET') {
     const u = req.headers.get('authorization') ? await auth(req, env).catch(e => { if (e instanceof Http) return null; throw e; }) : null;
@@ -525,6 +533,7 @@ async function route(req, env, ctx) {
         jefe: esJefe(user), editar: puedeEditar(env, user), escribir: puedeEscribir(env, user) },
       perms: await permsTable(env),
       nombres: env.cfg.nombres,
+      publico: env.cfg.publico,
       menciones: env.cfg.menciones.map(x => x.n),
       avisos: env.cfg.avisos,
       discord: !!(env.DISCORD_BOT_TOKEN && env.CHANNEL_ID),
@@ -753,6 +762,33 @@ async function route(req, env, ctx) {
   return json(env, { error: 'No encontrado' }, 404);
 }
 
+// ---------- agenda pública ----------
+const DIAS_AGENDA = 14;
+const plano = s => norm(String(s).replace(/['’`´]/g, ''));
+const sinS = w => w.replace(/s$/, '');
+// Palabras de los nombres de lugar que también se usan al hablar: sueltas no cuentan, dentro del nombre entero sí
+const COMUNES = new Set('base final plan vale solas villa plaza rush tank bank canal mina terra fort hill road camp port town river north south east west first second third four three black white blue great long last lost dead iron steel stone wood fire gate bridge storm king kings hunting supply front line game world general central'.split(' ').map(sinS));
+const SITIOS = [...new Set(REGIONES.flatMap(r => [r.n, ...r.t.map(t => t[0])]).map(plano))];
+const SITIOS_P = new Set(SITIOS.flatMap(s => s.split(' ')).filter(w => w.length > 3).map(sinS).filter(w => !COMUNES.has(w)));
+const SITIOS_J = SITIOS.map(s => s.replace(/^the /, '').replace(/ /g, '')).filter(s => s.length > 5);
+function nombraSitio(titulo, region) {
+  const t = plano(titulo), j = t.replace(/ /g, ''), r = plano(region).replace(/ /g, '');
+  return t.split(' ').some(w => w.length > 3 && SITIOS_P.has(sinS(w))) || SITIOS_J.some(s => j.includes(s)) || (r.length > 3 && j.includes(r));
+}
+async function agenda(env) {
+  const now = Date.now();
+  const { results } = await env.DB.prepare(
+    `SELECT a.tipo, a.titulo, a.region, a.t, a.dur, a.min, a.max, (SELECT COUNT(*) FROM signups s WHERE s.activity_id=a.id) AS n
+     FROM activities a WHERE a.cancelled=0 AND a.t + a.dur*60000 > ?1 AND a.t < ?2 ORDER BY a.t LIMIT 60`
+  ).bind(now, now + DIAS_AGENDA * DAY).all();
+  const dia = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(t);
+  return results.filter(a => env.cfg.publico[a.tipo] !== 'no').map(a => env.cfg.publico[a.tipo] === 'todo'
+    ? { tipo: a.tipo, titulo: nombraSitio(a.titulo, a.region) ? '' : a.titulo, t: a.t, dur: a.dur, n: a.n, min: a.min, max: a.max }
+    : { tipo: a.tipo, titulo: '', dia: dia(a.t) })
+    // Ordenadas por día y, dentro del día, por tipo las que no dicen la hora: que el orden no la chive
+    .sort((x, y) => (x.dia || dia(x.t)).localeCompare(y.dia || dia(y.t)) || !!y.dia - !!x.dia || (x.t || 0) - (y.t || 0) || x.tipo.localeCompare(y.tipo));
+}
+
 // ---------- propaganda ----------
 const tocaPublicacion = (env, user, x) => esJefe(user) || (x.user_id === user.id && puedePublicar(env, user));
 async function propaganda(env, user) {
@@ -764,7 +800,7 @@ async function propaganda(env, user) {
       id: x.id, t: x.t, titulo: x.titulo, texto: x.texto, video: parse(x.video, null), tags: parse(x.tags, []), por: x.por, cargo: x.cargo || '', nc: x.nc,
       ...(user && tocaPublicacion(env, user, x) ? { mia: true } : {}),
     })),
-    yo: user ? { name: user.name, publica: puedePublicar(env, user) } : null,
+    yo: user ? { name: user.name, avatar: user.avatar, title: user.title || '', publica: puedePublicar(env, user) } : null,
     nivel: env.cfg.nombres[env.cfg.niveles.propaganda],
   };
 }
@@ -849,7 +885,7 @@ async function ajustes(env, user) {
   return {
     roles: roles && roles.map(({ id, name, men }) => ({ id, name, men })), canales,
     rangos: { roles: rangos, defecto: cfg.defecto, nombres: cfg.nombres },
-    niveles: cfg.niveles, canal: cfg.canales, avisos: cfg.avisos, portada: cfg.portada,
+    niveles: cfg.niveles, canal: cfg.canales, avisos: cfg.avisos, portada: cfg.portada, publico: cfg.publico,
     menciones: cfg.menciones.map(x => ({ n: x.n, r: x.r && (roles || []).find(r => isRole(r, x.r))?.id || '' })),
     pruebas: cfg.pruebas, canalPruebas: env.CHANNEL_ID, lleva: !!user.admin,
     perms: await permsTable(env),
@@ -896,6 +932,7 @@ async function validar(env, user, k, b) {
     if (discord && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/.test(discord)) fail(400, 'La invitación tiene que ser un enlace de Discord, como https://discord.gg/abc123');
     return { lema: str(b.lema, 160), quienes: str(b.quienes, 1500), hacemos: str(b.hacemos, 600), unirse: str(b.unirse, 800), oficiales: str(b.oficiales, 4000), discord };
   }
+  if (k === 'publico') return Object.fromEntries(Object.keys(TIPOS).map(t => [t, ['todo', 'dia', 'no'].includes(b[t]) ? b[t] : PUBLICO[t]]));
   if (k === 'pruebas') {
     if (!user.admin) fail(403, 'El modo pruebas solo lo cambia quien lleva la web.');
     return b.on !== false;

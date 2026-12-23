@@ -102,6 +102,7 @@ Con `DEV_LOGIN=1` en `worker/.dev.vars`, `http://localhost:8787/dev-login?id=1&n
 ## Imágenes
 
 - `img/logo*`, `favicon.png`, `icono.png`, `bot.png` y `portada.jpg` salen del logo del regimiento. `bot.png` es para el icono de la aplicación en Discord y `portada.jpg` es la imagen que sale al compartir el enlace.
+- Los paisajes de la portada y El batallón se dibujan con `python3 -I herramientas/paisajes.py`.
 - Las insignias y escenas se dibujan con `python3 -I herramientas/insignias.py` (los dibujos quedan en `herramientas/svg`) y se pasan a `img/*.webp` con `python3 -I herramientas/exportar.py`. La web usa solo las imágenes ya pintadas: con Foxhole abierto, el navegador se queda sin memoria gráfica para pintar dibujos SVG complejos.
 
 ## Ajustes desde la web
@@ -114,6 +115,17 @@ Los altos cargos (nivel Mando) tienen dos pestañas más en 1erbh.com:
 Lo que se guarda ahí manda sobre los valores de `worker/wrangler.toml`, que solo son los de partida.
 
 **Modo pruebas:** mientras está activado, el bot solo publica en el canal `CHANNEL_ID` de `wrangler.toml` y no menciona a ningún rol, aunque en Ajustes ponga otra cosa. Solo lo quita quien lleva la web, en Ajustes.
+
+## Páginas
+
+- `/` (`index.html`): portada con lo último de Propaganda y las próximas actividades.
+- `/batallon`: quiénes somos, qué hacemos, cuadro de honor y cómo unirse. Los textos se cambian en Ajustes → «Textos de la web pública».
+- `/actividades` (`actividades.html` y `app.js`): el tablón. Quien no ha entrado ve solo la agenda pública.
+- `/propaganda`: el blog.
+
+`menu.css` y `bh.js` son comunes a todas (menú, vuelta de Discord, agenda, cuadro de honor); `sitio.css` e `inicio.js`, de la portada y El batallón. Si se añade una página, hay que ponerla también en `wrangler.toml`.
+
+**Agenda pública** (`GET /api/publico`): los próximos catorce días, sin lugar, mapa, nombres, notas, voz ni material. Qué se ve de cada tipo se elige en Ajustes → «Qué ve un visitante de las actividades»; de partida, de operaciones y partisanos solo sale el tipo y el día. Si un título nombra una región o un pueblo del mapa, se cambia por el tipo.
 
 ## Propaganda
 

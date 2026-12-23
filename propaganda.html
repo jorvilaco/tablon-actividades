@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Semi+Condensed:wght@500;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/menu.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e6e4de,#0e131c);--card:light-dark(#ffffff,#18202e);--ink:light-dark(#141b28,#e9edf4);--mute:light-dark(#545d6d,#9fabbf);--line:light-dark(#cbc9c2,#2f3b50);--acc:light-dark(#c23a2b,#d9503f);--oro:#f0b04d;--hd:"Saira Semi Condensed",Arial Narrow,sans-serif;--st:"Saira Stencil One",Impact,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -18,7 +19,7 @@
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column}
 .band{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1160px;margin:0 auto;width:100%}
+.wrap{max-width:1240px;margin:0 auto;width:100%}
 h1,h2,h3{font-family:var(--hd);line-height:1.08;margin:0;text-wrap:balance}
 button,input,textarea{font:inherit;font-size:16px;color:inherit}
 button{cursor:pointer}
@@ -30,11 +31,7 @@ button{cursor:pointer}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .mini{min-height:36px;padding:4px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;font:600 14px var(--hd)}
 
-.top{background:#17273a url(img/rayos.webp) center top/cover no-repeat;color:#eef2f8;border-bottom:5px solid var(--oro);padding-block:18px clamp(26px,4vw,46px)}
-.nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:clamp(20px,3.5vw,40px)}
-.nav>a{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none;font:700 18px/1.15 var(--hd)}
-.nav>a img{width:54px;height:auto}
-.nav div{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.top{background:#17273a url(img/rayos.webp) center top/cover no-repeat;color:#eef2f8;border-bottom:5px solid var(--oro);padding-block:clamp(28px,4.5vw,54px)}
 .top h1{font:400 clamp(46px,9.5vw,104px)/.95 var(--st);color:var(--oro)}
 .top h1+p{margin:12px 0 0;font-size:clamp(17px,2vw,20px);max-width:46ch;color:#d3ddea}
 
@@ -94,14 +91,12 @@ footer{padding-block:20px;color:var(--mute);font-size:14px}
 </style>
 </head>
 <body>
+<nav class="sn" aria-label="Principal"><div><a class="sn-l" href="/" aria-label="1erBH, inicio"><img src="/img/logo-s.webp" width="50" alt="">1erBH</a><ul><li><a href="/">Inicio</a></li><li><a href="/batallon">El batallón</a></li><li><a href="/actividades">Actividades</a></li><li><a href="/propaganda" aria-current="page">Propaganda</a></li></ul><div class="sn-c" id="cuenta"></div></div></nav>
 <header class="band top">
  <div class="wrap">
-  <div class="nav">
-   <a href="./"><img src="img/logo.webp" width="150" height="160" alt=""><span>Primer Batallón<br>Hispanohablante</span></a>
-   <div id="cuenta"></div>
-  </div>
   <h1>Propaganda</h1>
   <p>Vídeos y noticias del batallón, contados desde nuestro lado de la trinchera.</p>
+  <p id="pub-b" hidden><button type="button" class="btn pri" id="nueva">Publicar</button></p>
  </div>
 </header>
 <main class="band">
@@ -124,6 +119,7 @@ footer{padding-block:20px;color:var(--mute);font-size:14px}
 </form></dialog>
 <div id="toast" role="status"></div>
 <script src="config.js"></script>
+<script src="bh.js"></script>
 <script src="propaganda.js"></script>
 </body>
 </html>

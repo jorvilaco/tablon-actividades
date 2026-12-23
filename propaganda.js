@@ -58,7 +58,7 @@ function pcom(id){
 }
 function guarda(id,r){COM[id]=r.comentarios;const p=(L||[]).find(x=>x.id===id);if(p)p.nc=Math.max(COM[id].length,COM[id].length<300?0:p.nc);pcom(id)}
 async function trae(id){try{guarda(id,await api('/api/propaganda/'+id+'/comentarios'))}catch(err){const s=document.querySelector(`[data-caja="${id}"]`);if(s&&!COM[id])s.innerHTML='<p class="hint">No se han podido cargar los comentarios. Recarga la página en un minuto.</p>'}}
-function entra(id){try{sessionStorage.setItem('tablon-volver',id?'?v='+id:'1');sessionStorage.removeItem('tablon-ver')}catch(e){}location.href=API+'/login'}
+const entra=id=>BH.entra('/propaganda'+(id?'?v='+id:''));
 document.addEventListener('input',e=>{const f=e.target.closest('.cf');if(f)BOR[f.dataset.id]=e.target.value});
 document.addEventListener('submit',async e=>{
  const f=e.target.closest('.cf');if(!f)return;
@@ -71,7 +71,8 @@ const post=p=>`<article class="post${p.video?'':' solo-txt'}">${video(p)}<h2><a 
 const cuenta=()=>{const m=new Map();for(const p of L||[])for(const t of p.tags)m.set(t,(m.get(t)||0)+1);return [...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'es'))};
 
 function pinta(){
- $('cuenta').innerHTML=(YO?.publica?'<button type="button" class="btn pri" id="nueva">Publicar</button>':'')+(YO?`<a class="btn ghost" href="./">Ir al tablón</a>`:`<a class="btn ghost" href="./">Conócenos</a><button type="button" class="btn dc" id="login">Entrar con Discord</button>`);
+ if(L||!token){BH.cuenta(YO);$('cuenta').querySelector('[data-entrar]')?.setAttribute('data-entrar',location.pathname.replace('.html','')+(UNO?'?v='+UNO:''))}
+ $('pub-b').hidden=!YO?.publica;
  if(!L)return;
  const ts=cuenta(),uno=UNO&&L.find(p=>p.id===UNO);
  document.title=(uno?uno.titulo+' · ':'')+'Propaganda · 1erBH';
@@ -110,8 +111,7 @@ document.addEventListener('click',async e=>{
  if(a&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();ve({v:a.dataset.uno});return}
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset,p=(L||[]).find(x=>x.id===(d.play||d.copia||d.ed||d.bo||d.com||d.de));
- if(b.id==='login')entra(UNO);
- else if(d.entra)entra(d.entra);
+ if(d.entra)entra(d.entra);
  else if(b.id==='nueva'||b.id==='nueva2')abre();
  else if(b.id==='mas'){MAS+=POR;pinta()}
  else if(d.tag!==undefined)ve(d.tag?{tag:d.tag}:null);
@@ -133,6 +133,6 @@ document.addEventListener('click',async e=>{
  }
 });
 addEventListener('popstate',()=>{leeUrl();pinta()});
-leeUrl();pinta();
+leeUrl();pinta();if(BH.aviso)toast(BH.aviso);
 api('/api/propaganda').then(pon).catch(()=>{$('lista').innerHTML='<div class="empty"><h2>No se han podido cargar</h2><p>Recarga la página en un minuto.</p></div>'});
 }

@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS votos (
 
 -- Ajustes que cambian los altos cargos desde la web (lo que no esté aquí sale de wrangler.toml)
 CREATE TABLE IF NOT EXISTS ajustes (
-  k TEXT PRIMARY KEY,                 -- rangos | niveles | canales | menciones | avisos | portada | pruebas
+  k TEXT PRIMARY KEY,                 -- rangos | niveles | canales | menciones | avisos | portada | publico | pruebas
   v TEXT NOT NULL,                    -- JSON
   user_id TEXT NOT NULL,              -- quién lo cambió por última vez
   t INTEGER NOT NULL

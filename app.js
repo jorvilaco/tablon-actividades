@@ -13,7 +13,6 @@ const MENC0=['@Regimiento','@Logística','@Constructores','@Reclutas','@Partisan
 const CAT=window.CATALOGO||{};
 const acts=t=>CAT[t]||[];
 const P0={recluta:['logistica','recursos','construccion'],soldado:['logistica','recursos','construccion','partisanos'],oficial:Object.keys(T),mando:Object.keys(T)};
-const LERR={cancelado:'Has cancelado el inicio de sesión.',caducado:'El inicio de sesión ha caducado. Prueba otra vez.',noguild:'Tu cuenta de Discord no está en el servidor del regimiento.',discord:'Discord no ha respondido bien. Prueba otra vez.'};
 const M=60e3,H=60*M,D=24*H;
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -23,19 +22,11 @@ const addDays=(t,n)=>{const x=new Date(t);x.setDate(x.getDate()+n);return +x};
 const NM=['Corvo','Tizón','Lince','Pardo','Ámbar','Roble','Cardo','Grulla','Zarza','Bruma','Cierzo','Ocre','Halcón','Ceniza'];
 const fill=(a,n)=>{const o=[...a];for(const x of NM){if(o.length>=n)break;if(!o.includes(x))o.push(x)}return o};
 
-let U=null, MENC=null, token='', DET='', REGS=[];
+let U=null, MENC=null, MPUB={}, token='', DET='', REGS=[];
 const regOf=n=>REGS.find(r=>r.n===n);
 function near(reg,p){let b=null,bd=1e9;for(const[t,x,y,mj]of reg?.t||[]){const d=(x-p.x)**2+((y-p.y)*reg.r)**2*(mj?0.8:1);if(d<bd){bd=d;b=t}}return b||''}
 const ptTxt=(a,k)=>{const p=a.mapa?.[k];return p?(p.t||near(regOf(a.region),p)):''};
-try{token=localStorage.getItem(TK)||''}catch(e){}
-{
- const h=new URLSearchParams(location.hash.slice(1)),le=h.get('login_error');
- if(h.get('session')){token=h.get('session');try{localStorage.setItem(TK,token)}catch(e){}}
- if(h.has('session')||le)history.replaceState(null,'',location.pathname+location.search);
- // Quien entró desde la página de propaganda vuelve a ella
- try{const v=sessionStorage.getItem('tablon-volver');if(v){sessionStorage.removeItem('tablon-volver');if(h.get('session'))location.replace('/propaganda'+(/^\?v=[a-f0-9]+$/.test(v)?v:''))}}catch(e){}
- if(le)setTimeout(()=>toast(LERR[le]||'No se ha podido entrar con Discord.'),300);
-}
+try{token=localStorage.getItem(TK)||''}catch(e){}   // la vuelta de Discord la recoge bh.js
 
 // ---------- datos de ejemplo ----------
 function seed(){
@@ -87,11 +78,10 @@ async function api(path,method='GET',body){
 function logoutLocal(){verComo('');token='';U=null;ESPERA=false;MSG=AJ=null;$('men').innerHTML=$('aju').innerHTML='';S.acts=[];try{localStorage.removeItem(TK)}catch(e){};render()}
 let ESPERA=!!token;   // hay sesión guardada y aún no ha contestado el servidor
 async function loadLive(){
- api('/api/portada').then(r=>{PORT=r.portada||{};if(!U)render()}).catch(()=>{});
  if(!token){render();return}
  try{
   const me=await api('/api/me');
-  U=me.user;ESPERA=false;if(VC&&!U.lleva)verComo('');S.rol=U.rank;S.perm=me.perms;Object.assign(RN,me.nombres||{});AV=me.avisos||AV;MENC=me.menciones&&me.menciones.length?me.menciones:null;
+  U=me.user;ESPERA=false;if(VC&&!U.lleva)verComo('');S.rol=U.rank;S.perm=me.perms;Object.assign(RN,me.nombres||{});AV=me.avisos||AV;MPUB=me.publico||MPUB;MENC=me.menciones&&me.menciones.length?me.menciones:null;
   await loadList();
  }catch(e){ESPERA=false;toast(e.message);render()}
 }
@@ -280,7 +270,8 @@ const AJS={
   return `<p class="hint">Dónde anuncia el bot cada tipo de actividad.${AJ.pruebas?' <b>Ahora está el modo pruebas:</b> puedes dejarlo preparado, pero no se usa hasta que se quite.':''} Si falta un canal, dale al bot «Actividades 1erBH» permiso para verlo y escribir en él.</p><div class="fg">${s('general','Canal general','El de pruebas')}${Object.entries(T).map(([k,v])=>s(k,v.n,'El general')).join('')}</div>`}],
  menciones:['Menciones',()=>`<p class="hint">Las opciones de «Avisar a» y el rol de Discord al que avisa cada una.${AJ.pruebas?' En modo pruebas no se avisa a ningún rol.':''}</p>${AM.map((x,i)=>`<div class="mrow"><input data-mn="${i}" maxlength="30" value="${esc(x.n)}" aria-label="Nombre" placeholder="@Logística"><select data-mr="${i}" aria-label="Rol de Discord">${opt('','Sin avisar a nadie',x.r)}${(AJ.roles||[]).map(r=>opt(r.id,r.name+(r.men?'':' · no mencionable'),x.r)).join('')}</select><button type="button" class="mini" data-mq="${i}">Quitar</button></div>`).join('')}<div><button type="button" class="mini" data-ma="1">Añadir otra</button></div><p class="hint">«No mencionable»: el aviso sale, pero no le suena a nadie hasta que en Discord se active «Permitir que cualquiera mencione este rol».</p>`],
  avisos:['Recordatorios',()=>`<div class="fg"><label class="f">Recordatorio antes de empezar<select data-c="antes">${[15,30,60].map(n=>opt(String(n),txtAntes(n)+' antes',String(AJ.avisos.antes))).join('')}</select></label><label class="f">Si falta gente, repetir el aviso<select data-c="cada">${[1,2,3,6].map(n=>opt(String(n),txtCada(n)[0].toUpperCase()+txtCada(n).slice(1),String(AJ.avisos.cada))).join('')}</select></label></div>`],
- portada:['Portada pública',()=>{const p=portada(AJ.portada);return `<p class="hint">Lo que ve en 1erbh.com quien no ha entrado. No pongas aquí nada que no pueda leer el enemigo.</p><label class="f">Lema, bajo el nombre<input data-c="lema" maxlength="160" value="${esc(p.lema)}"></label><label class="f">Quiénes somos<textarea data-c="quienes" rows="6" maxlength="1500">${esc(p.quienes)}</textarea></label><label class="f">Qué hacemos<textarea data-c="hacemos" rows="2" maxlength="600">${esc(p.hacemos)}</textarea></label><label class="f">Cómo unirse (un paso por línea)<textarea data-c="unirse" rows="4" maxlength="800">${esc(p.unirse)}</textarea></label><label class="f">Oficiales (una generación por línea: nombre, dos puntos y las personas separadas por comas; la línea «General: nombre» sale destacada; vacío = no sale)<textarea data-c="oficiales" rows="10" maxlength="4000">${esc(p.oficiales)}</textarea></label><label class="f">Invitación de Discord (sin ella no sale el botón de unirse)<input data-c="discord" type="url" maxlength="100" value="${esc(p.discord)}" placeholder="https://discord.gg/…"></label>`}],
+ publico:['Qué ve un visitante de las actividades',()=>`<p class="hint">Quien no es miembro ve los próximos catorce días, sin poder apuntarse. Nunca ve el lugar, el mapa, los nombres, las notas, la voz ni el material. Si el título nombra una región o un pueblo, en su lugar sale el tipo.</p><div class="fg">${Object.entries(T).map(([k,v])=>`<label class="f">${v.n}<select data-c="${k}">${opt('todo','Título, día, hora y cuántos van',AJ.publico[k])}${opt('dia','Solo el tipo y el día',AJ.publico[k])}${opt('no','No sale',AJ.publico[k])}</select></label>`).join('')}</div>`],
+ portada:['Textos de la web pública',()=>{const p=portada(AJ.portada);return `<p class="hint">Los textos de Inicio y de El batallón, que lee cualquiera. No pongas aquí nada que no pueda leer el enemigo.</p><label class="f">Lema, bajo el nombre<input data-c="lema" maxlength="160" value="${esc(p.lema)}"></label><label class="f">Quiénes somos<textarea data-c="quienes" rows="6" maxlength="1500">${esc(p.quienes)}</textarea></label><label class="f">Qué hacemos<textarea data-c="hacemos" rows="2" maxlength="600">${esc(p.hacemos)}</textarea></label><label class="f">Cómo unirse (un paso por línea)<textarea data-c="unirse" rows="4" maxlength="800">${esc(p.unirse)}</textarea></label><label class="f">Oficiales (una generación por línea: nombre, dos puntos y las personas separadas por comas; la línea «General: nombre» sale destacada; vacío = no sale)<textarea data-c="oficiales" rows="10" maxlength="4000">${esc(p.oficiales)}</textarea></label><label class="f">Invitación de Discord (sin ella no sale el botón de unirse)<input data-c="discord" type="url" maxlength="100" value="${esc(p.discord)}" placeholder="https://discord.gg/…"></label>`}],
 };
 const SINDC='<p class="warn">Discord no contesta ahora mismo. Recarga en un minuto.</p>';
 function ajuSec(k){
@@ -303,7 +294,7 @@ function ajuPr(){
 const ajuNom=()=>$('aju').querySelectorAll('[data-nom]').forEach(i=>{AR.nombres[i.dataset.nom]=i.value.trim()||AR.nombres[i.dataset.nom]});
 async function ajuPut(k,v){
  AJ=await api('/api/ajustes/'+k,'PUT',v);
- Object.assign(RN,AJ.rangos.nombres);AV=AJ.avisos;MENC=AJ.menciones.map(x=>x.n);PORT=AJ.portada;MSG=null;
+ Object.assign(RN,AJ.rangos.nombres);AV=AJ.avisos;MENC=AJ.menciones.map(x=>x.n);MPUB=AJ.publico;MSG=null;
 }
 $('aju').addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,k=f.dataset.aj,b=f.querySelector('button.pri');b.disabled=true;
@@ -332,32 +323,18 @@ async function ajuDo(b){
  }
 }
 
-// ---------- portada pública ----------
-let PORT={},AV={antes:30,cada:1};
+// ---------- lo que ve quien no ha entrado ----------
+let AV={antes:30,cada:1};
 const txtAntes=m=>m===60?'1 h':m+' min',txtCada=h=>h===1?'cada hora':`cada ${h} horas`;
-// Una generación por línea: «Nombre: persona, persona». La línea «General: …» sale destacada y sin número
-const OFI='General: Jp\nPrimera Generación: Loga, Loboro, bilblack, Escorpion, darender, Jp\nSegunda Generación: Sota, WarWizard\nTercera Generación: Chipa, Guazo, Alfa, Aba, Slip, Chiunder, Cindor\nCuarta Generación: Zolvin, Ocho, Pinga, RottenUncle\nQuinta Generación: Makinius, Pepo, Galaxy, Otton, Blackrazor, Kemolo, AguMan, Trom\nSexta Generación: Deccoco, Eduardo, Aguilar, Homelo, Etrius, Derpy\nSéptima Generación: Mexican, Jhonspace, Deicida, Nova\nOctava Generación: Overstein, 123, Edwin\nNovena Generación: Tattopank, Fran, Sanchez, Alex\nDécima Generación: Emilio, Miguii, Coletas\nUndécima Generación: Neyru, JAntonio\nDuodécima Generación: Kaosvec, Javoncio\nDecimotercera Generación: Gatero06, Medicodelapala, Quetatrox, Dimka\nDecimocuarta Generación: Cancervero\nDecimoquinta Generación: Salva';
-const PDEF={oficiales:OFI,lema:'Regimiento de habla hispana de Foxhole',quienes:$('p-quienes').textContent,hacemos:$('p-hacemos').textContent,unirse:[...$('p-unirse').children].map(l=>l.textContent).join('\n'),discord:''};
-const portada=p=>Object.fromEntries(Object.entries(PDEF).map(([k,v])=>[k,k==='oficiales'?p?.[k]??v:p&&p[k]||v]));
-const romano=n=>[[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']].reduce((r,[v,l])=>{while(n>=v){r+=l;n-=v}return r},'');
-function escudo(n){
- const r=n?romano(n):'',p=k=>[[100,4],[178,38],[171,150],[100,212],[29,150],[22,38]].map(([x,y])=>`${(100+(x-100)*k).toFixed(1)},${(106+(y-106)*k).toFixed(1)}`).join(' ');
- return `<svg viewBox="18 0 164 216" aria-hidden="true"><polygon points="${p(1)}" fill="#0b1420"/><polygon points="${p(.94)}" fill="#f0b04d"/><polygon points="${p(.82)}" fill="#0b1420"/><polygon points="${p(.78)}" fill="#2f4d63"/>${r?'':`<polygon points="${[...Array(10)].map((_,i)=>{const a=(i*36-90)*Math.PI/180,q=i%2?19:48;return (100+q*Math.cos(a)).toFixed(1)+','+(106+q*Math.sin(a)).toFixed(1)}).join(' ')}" fill="#f0b04d"/>`}<text x="100" y="${r.length>4?123:127}" text-anchor="middle" font-family="Saira Semi Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="${r.length>4?50:r.length>3?52:62}" fill="#f1efe8">${r}</text></svg>`;
-}
-function pintaPortada(fuera){
- const p=portada(PORT);
- $('h-tit').textContent=fuera?'Primer Batallón Hispanohablante':'Tablón de actividades';
- $('h-sub').textContent=fuera?p.lema:'Primer Batallón Hispanohablante · trabajos en grupo, pequeñas operaciones e instrucción';
- document.title=fuera?'1erBH · Primer Batallón Hispanohablante de Foxhole':'Tablón de actividades';
- $('p-quienes').textContent=p.quienes;$('p-hacemos').textContent=p.hacemos;
- $('p-unirse').innerHTML=p.unirse.split('\n').filter(x=>x.trim()).map(x=>`<li>${esc(x.trim())}</li>`).join('');
- const gen=p.oficiales.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.indexOf(':');return [i<0?'':l.slice(0,i).trim(),l.slice(i+1).split(',').map(x=>x.trim()).filter(Boolean)]}).filter(g=>g[1].length);
- $('p-ofi').hidden=!fuera||!gen.length;
- let num=0;
- $('p-oficiales').innerHTML=gen.map(([t,n])=>{const g=/^general$/i.test(t);const m=t.match(/^(.*?)\s*\((.+)\)$/);return `<li${g?' class="gral"':''}>${escudo(g?0:++num)}<div>${t?`<h3>${esc(m?m[1]:t)}${m?`<em>${esc(m[2])}</em>`:''}</h3>`:''}<p>${n.map(x=>`<span>${esc(x)}</span>`).join('')}</p></div></li>`}).join('');
- const ok=/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/.test(p.discord);
- document.querySelectorAll('.p-dc').forEach(a=>{a.hidden=!fuera||!ok;if(ok)a.href=p.discord});
+const portada=BH.portada;
+let PUB=null,PUBP=0;   // agenda de quien no ha entrado y cuándo se pidió
+function pintaPublica(fuera){
+ $('h-sub').textContent=fuera?'En qué anda el batallón estos días':'Trabajos en grupo, pequeñas operaciones e instrucción del batallón';
  document.querySelectorAll('[data-av]').forEach(s=>{s.textContent=s.dataset.av==='antes'?txtAntes(AV.antes):txtCada(AV.cada)});
+ if(!fuera)return;
+ $('p-agenda').innerHTML=!PUB?'<div class="empty">Cargando…</div>':PUB.length?BH.agenda(PUB):'<div class="empty"><img src="img/casco.webp" alt="">Ahora mismo no hay nada convocado. Vuelve en unos días.</div>';
+ if(Date.now()-PUBP<60e3)return;
+ PUBP=Date.now();BH.api('/api/publico').then(r=>{PUB=r.actividades;render()}).catch(()=>{if(!PUB)$('p-agenda').innerHTML='<div class="empty">No se han podido cargar. Recarga en un minuto.</div>'});
 }
 
 // ---------- pintar ----------
@@ -367,13 +344,13 @@ function account(){
  $('reset').hidden=LIVE;
  $('foot').textContent=LIVE?'Web del Primer Batallón Hispanohablante. Hecha por el regimiento, sin relación con Siege Camp, los creadores de Foxhole.':'Prototipo con actividades y nombres de ejemplo. Lo que cambies se guarda solo en tu navegador.';
  if(!LIVE){$('cuenta').innerHTML='';return}
- if(!U||VC==='visita'){$('cuenta').innerHTML='<button class="btn btn-discord" type="button" id="login">Entrar con Discord</button>';return}
+ if(!U||VC==='visita'){$('cuenta').innerHTML='<button class="btn-discord" type="button" id="login">Entrar con Discord</button>';return}
  const av=/^https:\/\/cdn\.discordapp\.com\//.test(U.avatar||'')?`<img src="${esc(U.avatar)}" alt="">`:`<i>${esc(((U.name||'').replace(/^\s*\[[^\]]*\]\s*/,'')||'?')[0].toUpperCase())}</i>`;
  $('cuenta').innerHTML=`<button class="who" type="button" id="yo" aria-label="Tu cuenta">${av}<span><b>${esc(U.name)}</b><small>${esc(U.title||RN[U.rank]||U.rank)}</small></span></button>`;
 }
 function render(){
  account();
- const nadie=LIVE&&(!U||VC==='visita'),fuera=nadie&&!ESPERA;pintaPortada(fuera);
+ const nadie=LIVE&&(!U||VC==='visita'),fuera=nadie&&!ESPERA;pintaPublica(fuera);
  $('pub').hidden=!fuera;$('tab').hidden=$('how').hidden=fuera;$('nueva').hidden=$('manos').hidden=nadie;
  if(nadie){
   $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=$('cal').hidden=$('rec').hidden=$('est').hidden=$('sug').hidden=$('men').hidden=$('aju').hidden=$('ban').hidden=true;document.querySelector('aside').hidden=false;$('tab').classList.remove('calv');$('lista').hidden=false;
@@ -578,7 +555,8 @@ function drawFormMap(){
  $('f-maptxt').textContent=(e||d)?[e&&`Encuentro: cerca de ${e}`,d&&`Destino: cerca de ${d}`].filter(Boolean).join(' · ')+'. Pincha para moverlo.':MM==='e'?'Pincha en el mapa para marcar el punto de encuentro.':'Pincha en el mapa para marcar el destino.';
 }
 function warn(){
- const t=$('f-tipo').value,old=EDIT&&S.acts.find(x=>x.id===EDIT),ok=can(S.rol,t)||(old&&old.tipo===t);
+ const t=$('f-tipo').value,vp=MPUB[t];$('f-pub').textContent=!LIVE||!vp?'':vp==='todo'?'El título, el día y la hora los ve cualquiera que visite la web. No digas el lugar.':vp==='dia'?'Quien visite la web solo verá el tipo y el día.':'No sale en la parte pública de la web.';
+ const old=EDIT&&S.acts.find(x=>x.id===EDIT),ok=can(S.rol,t)||(old&&old.tipo===t);
  $('fwarn').hidden=ok;$('fwarn').textContent=ok?'':`Tu rango (${RN[S.rol]}) no puede crear actividades de tipo ${T[t].n}. Elige otro tipo o pídeselo a un oficial.`;
  $('fok').disabled=!ok;$('f-cuando').disabled=$('f-ahora').checked;
  $('l-cada').hidden=!!EDIT;$('l-veces').hidden=$('f-veces').disabled=!!EDIT||!$('f-cada').value;
@@ -716,7 +694,7 @@ $('reset').addEventListener('click',()=>{S=fresh();render();loadExtra();toast('D
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button,input[data-p]');if(!b)return;
  const d=b.dataset,find=id=>S.acts.find(x=>x.id===id);
- if(b.id==='login'||b.id==='login2'){location.href=API+'/login';return}
+ if(b.id==='login'||b.id==='login2'){BH.entra('/actividades');return}
  if(b.id==='yo'){showAccount();return}
  if(b.id==='isalir'){logout();return}
  if(d.close){$('info').close();return}
@@ -752,7 +730,7 @@ addEventListener('claude:export',e=>e.detail.setRows('#lista',S.acts.map(a=>({Ac
 
 async function start(d){
  load(d);
- render();
+ render();if(BH.aviso)toast(BH.aviso);
  if(!LIVE)loadExtra();
  try{REGS=await (await fetch('mapas/regiones.json')).json();render()}catch(e){}
  const dr=S.draft;
