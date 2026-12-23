@@ -929,7 +929,7 @@ async function validar(env, user, k, b) {
   }
   if (k === 'portada') {
     const discord = str(b.discord, 100);
-    if (discord && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/.test(discord)) fail(400, 'La invitación tiene que ser un enlace de Discord, como https://discord.gg/abc123');
+    if (discord && !/^https:\/\/(discord\.gg|discord\.com\/(invite|servers))\/[\w-]+$/.test(discord)) fail(400, 'La invitación tiene que ser un enlace de Discord, como https://discord.gg/abc123');
     return { lema: str(b.lema, 160), quienes: str(b.quienes, 1500), hacemos: str(b.hacemos, 600), unirse: str(b.unirse, 800), oficiales: str(b.oficiales, 4000), discord };
   }
   if (k === 'publico') return Object.fromEntries(Object.keys(TIPOS).map(t => [t, ['todo', 'dia', 'no'].includes(b[t]) ? b[t] : PUBLICO[t]]));

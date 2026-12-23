@@ -13,7 +13,7 @@ function textos(port){
  pon('p-oficiales',BH.honor(p.oficiales));
  if($('honor'))$('honor').hidden=!gen.length;
  if($('p-gen')){$('p-gen').hidden=!gen.length;if(n>1)$('p-gen').textContent=`${n} generaciones de oficiales`}
- pon('p-unirse',p.unirse.split('\n').filter(x=>x.trim()).map(x=>`<li>${esc(x.trim())}</li>`).join(''));
+ pon('p-unirse',p.unirse.split('\n').filter(x=>x.trim()).map(x=>`<li><span>${inv?esc(x.trim()).replace(/(nuestro )?Discord/,`<a href="${esc(inv)}" target="_blank" rel="noopener">$&</a>`):esc(x.trim())}</span></li>`).join(''));
  const dc=$('p-dc');if(dc&&inv){dc.href=inv;dc.hidden=false}
 }
 function miembro(u){
