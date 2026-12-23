@@ -9,7 +9,7 @@ Mientras `config.js` tenga `api: ''`, la web funciona en modo demostración (dat
 
 ## 1. Crear la aplicación de Discord (Jorge)
 
-En https://discord.com/developers/applications → **New Application** → nombre «Tablón».
+En https://discord.com/developers/applications → **New Application** → nombre «Actividades 1erBH».
 
 1. **General Information**: copia el **Application ID** y la **Public Key**.
 2. **OAuth2 → Redirects**: añade
