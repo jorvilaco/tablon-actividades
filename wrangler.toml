@@ -11,7 +11,7 @@ routes = [
 
 # Solo se publica lo que se copia aquí
 [build]
-command = "rm -rf dist && mkdir dist && cp -r index.html batallon.html actividades.html menu.css sitio.css bh.js inicio.js app.js propaganda.html propaganda.js actividades.js objetos.js config.js mapas img dist/"
+command = "rm -rf dist && mkdir dist && cp -r index.html batallon.html aesir.html actividades.html menu.css sitio.css bh.js inicio.js app.js propaganda.html propaganda.js actividades.js objetos.js config.js mapas img dist/"
 
 [assets]
 directory = "./dist"

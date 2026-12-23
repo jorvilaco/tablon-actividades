@@ -1,4 +1,4 @@
-"""Dibuja los paisajes grandes de la portada («paisaje-frente») y de El batallón («paisaje-cuartel»).
+"""Dibuja los paisajes grandes de la portada («paisaje-frente»), El batallón («paisaje-cuartel») y Æsir («paisaje-aesir»).
 Uso: python3 -I herramientas/paisajes.py     (desde la raíz del repo; después, herramientas/exportar.py)"""
 import math, pathlib, random
 OUT = pathlib.Path('herramientas/svg')
@@ -75,7 +75,30 @@ def cuartel():
     s += '<path d="M0 478Q240 446 520 466T1300 462V520H0Z" fill="url(#t)"/><g fill="#1a2c47"><rect x="1120" y="452" width="56" height="21" rx="10"/><rect x="1172" y="454" width="56" height="21" rx="10"/><rect x="1224" y="452" width="56" height="21" rx="10"/><rect x="1146" y="434" width="56" height="21" rx="10"/><rect x="1198" y="435" width="56" height="21" rx="10"/><rect x="1172" y="417" width="56" height="20" rx="10"/></g>'
     return W, H, s
 
+BARCO = '<path d="M0 0H232L250-30H-22Z"/><path d="M62-30V-62H96V-84H138V-62H164V-30Z"/><rect x="108" y="-112" width="6" height="30"/><path d="M98-104H124" stroke-width="4"/><path d="M182-30V-46H206V-30ZM204-42H244V-37H204ZM18-30V-46H42V-30ZM-22-42H20V-37H-22Z"/>'
+
+def aesir():
+    """La coalición: una columna con las banderas de varios regimientos, y la flota detrás."""
+    W, H = 1300, 520
+    s = f'<defs>{DEFS}<g id="bar">{BARCO}</g>' + grad('c', (0, '#14213a'), (.4, '#3b4f77'), (.62, '#a9808a'), (.74, '#efb277')) + grad('m', (0, '#4a628a'), (1, '#1c3152')) + grad('t', (0, '#14253f'), (1, '#070e1a')) + '</defs>'
+    s += f'<rect width="{W}" height="{H}" fill="url(#c)"/><circle cx="820" cy="300" r="112" fill="#ffe9c2" opacity=".25"/><circle cx="820" cy="300" r="70" fill="#fff0d2"/>'
+    s += '<g fill="#f6dccb" opacity=".34"><path d="M190 120q70-28 150-8 62-18 130 8 50 0 64 13H156q8-12 34-13Z"/><path d="M900 84q56-22 124-6 66-14 130 10 40 2 52 11H866q10-13 34-15Z"/><path d="M560 190q40-14 84-4 44-12 86 6 24 2 32 8H538q6-8 22-10Z"/></g>'
+    s += '<path d="M0 304 120 262 236 300 360 250 520 304H0ZM1010 304 1130 258 1220 284 1300 252V304Z" fill="#6b7593"/><path d="M360 250 398 270 374 276 410 290 322 266ZM1130 258 1164 272 1142 278 1170 290 1092 272Z" fill="#f6e0cc" opacity=".7"/>'
+    s += '<rect y="300" width="1300" height="220" fill="url(#m)"/><g stroke="#ffe3b5" stroke-linecap="round" stroke-width="3" opacity=".5"><path d="M772 312H868M752 324H896M786 336H858M764 350H884"/></g><g stroke="#8ea4c6" stroke-linecap="round" stroke-width="2.500" opacity=".45"><path d="M560 330H620M640 348H700M1000 334H1060M1130 350H1210M960 360H1010M480 356H540"/></g>'
+    s += '<g fill="#1a2d4c" stroke="#1a2d4c">' + u('bar', 566, 322, .5) + u('bar', 934, 318, .44) + '</g><g fill="#122340" stroke="#122340">' + u('bar', 1060, 350, .8) + '</g>' + humo(652, 278, .5, '#3a4766', .6) + humo(1158, 262, .7, '#3a4766', .6)
+    loma = lambda x: 452 - 20 * math.exp(-((x - 900) / 340) ** 2)
+    s += '<path d="M0 462' + ''.join(f'L{x} {loma(x):.1f}' for x in range(0, 1301, 20)) + 'V520H0Z" fill="#14253f"/>'
+    # una bandera distinta por regimiento; colores inventados, ninguna copia un emblema
+    tel = [('#2d5a99', '#eef0ee'), ('#c23a2b', '#f1d9a0'), ('#3d7a56', '#eef0ee'), ('#f0b04d', '#17273a'), ('#6d4f9c', '#eef0ee'), ('#2f8296', '#f1d9a0'), ('#e9e6dc', '#c23a2b')]
+    for i, (a, b) in enumerate(tel):
+        x = 572 + i * 100
+        y = loma(x)
+        alto = 190 + (i * 37) % 44
+        s += bandera(x + 11, y, alto, 88, luz=a, somb='#0a1322', blanco=b, g=4) + '<g fill="#0b1628">' + u('mar', x, f'{y + 3 - 32:.1f}', 1.08) + '</g>'
+    s += '<path d="M0 484Q240 456 520 474T1300 468V520H0Z" fill="url(#t)"/>' + alambre(524, '#050b15')
+    return W, H, s
+
 if __name__ == '__main__':
-    for k, f in dict(frente=frente, cuartel=cuartel).items():
+    for k, f in dict(frente=frente, cuartel=cuartel, aesir=aesir).items():
         w, h, s = f()
         (OUT / f'paisaje-{k}.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">{s}</svg>\n', encoding='utf-8')

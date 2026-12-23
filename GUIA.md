@@ -120,6 +120,7 @@ Lo que se guarda ahí manda sobre los valores de `worker/wrangler.toml`, que sol
 
 - `/` (`index.html`): portada con lo último de Propaganda y las próximas actividades.
 - `/batallon`: quiénes somos, qué hacemos, cuadro de honor y cómo unirse. Los textos se cambian en Ajustes → «Textos de la web pública».
+- `/aesir`: la coalición, sus regimientos con enlace a cada Discord y un resumen del programa ÆJF. La lista se cambia en Ajustes → «Textos de la web pública»; los emblemas se cargan del propio Discord de cada regimiento (tabla `REG` de `inicio.js`) y, si falla uno, salen las siglas.
 - `/actividades` (`actividades.html` y `app.js`): el tablón. Quien no ha entrado ve solo la agenda pública.
 - `/propaganda`: el blog.
 

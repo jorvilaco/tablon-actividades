@@ -17,7 +17,7 @@ let aviso='';
   history.replaceState(null,'',location.pathname+location.search);
   let v=st(sessionStorage,'tablon-volver');st(sessionStorage,'tablon-volver',null);
   if(v==='1')v='/propaganda';else if(v.startsWith('?v='))v='/propaganda'+v;   // valores que guardaba la versión anterior
-  if(!/^\/(actividades|batallon|propaganda(\?v=[a-f0-9]+)?)?$/.test(v))v='';
+  if(!/^\/(actividades|batallon|aesir|propaganda(\?v=[a-f0-9]+)?)?$/.test(v))v='';
   va=v||(se?'/actividades':'');
   if(le)st(sessionStorage,'tablon-aviso',LERR[le]||'No se ha podido entrar con Discord.');
  }
@@ -43,16 +43,20 @@ function cuenta(u){
 document.addEventListener('click',e=>{const b=e.target.closest('[data-entrar]');if(b)entra(b.dataset.entrar||(location.pathname==='/'?'':location.pathname))});
 
 // ---------- textos de la portada (se cambian en Ajustes) ----------
-// Una generación por línea: «Nombre: persona, persona». La línea «General: …» sale destacada y sin número
+// Una generación por línea: «Nombre: persona, persona». La línea «Mariscal: …» (o «Mariscales», «General»…) sale destacada y sin número
 const DEF={
  lema:'Regimiento de habla hispana de Foxhole',
  quienes:'Somos un regimiento de habla hispana de Foxhole, la guerra persistente en la que miles de jugadores luchan, construyen y abastecen el mismo frente. Combatimos con los Warden.\nAquí hay sitio para quien quiere primera línea y para quien prefiere conducir un camión, levantar una base o llevar una fábrica.',
  hacemos:'De todo lo que hace falta para ganar una guerra. Te apuntas a lo que te apetezca.',
  unirse:'Entra en nuestro Discord.\nPreséntate y pide el alta como recluta.\nApúntate a una instrucción o a una actividad y ven a voz.',
- oficiales:'General: Jp\nPrimera Generación: Loga, Loboro, bilblack, Escorpion, darender, Jp\nSegunda Generación: Sota, WarWizard\nTercera Generación: Chipa, Guazo, Alfa, Aba, Slip, Chiunder, Cindor\nCuarta Generación: Zolvin, Ocho, Pinga, RottenUncle\nQuinta Generación: Makinius, Pepo, Galaxy, Otton, Blackrazor, Kemolo, AguMan, Trom\nSexta Generación: Deccoco, Eduardo, Aguilar, Homelo, Etrius, Derpy\nSéptima Generación: Mexican, Jhonspace, Deicida, Nova\nOctava Generación: Overstein, 123, Edwin\nNovena Generación: Tatopank, Fran, Sanchez, Alex\nDécima Generación: Emilio, Miguii, Coletas\nUndécima Generación: Neyru, JAntonio\nDuodécima Generación: Kaosvec, Javoncio\nDecimotercera Generación: Gatero06, Medicodelapala, Quetatrox, Dimka\nDecimocuarta Generación: Cancervero\nDecimoquinta Generación: Salva',
+ oficiales:'Mariscales: Jp, AguMan, Loga\nPrimera Generación: Loga, Loboro, bilblack, Escorpion, darender, Jp\nSegunda Generación: Sota, WarWizard\nTercera Generación: Chipa, Guazo, Alfa, Aba, Slip, Chiunder, Cindor\nCuarta Generación: Zolvin, Ocho, Pinga, RottenUncle\nQuinta Generación: Makinius, Pepo, Galaxy, Otton, Blackrazor, Kemolo, AguMan, Trom\nSexta Generación: Deccoco, Eduardo, Aguilar, Homelo, Etrius, Derpy\nSéptima Generación: Mexican, Jhonspace, Deicida, Nova\nOctava Generación: Overstein, 123, Edwin\nNovena Generación: Tatopank, Fran, Sanchez, Alex\nDécima Generación: Emilio, Miguii, Coletas\nUndécima Generación: Neyru, JAntonio\nDuodécima Generación: Kaosvec, Javoncio\nDecimotercera Generación: Gatero06, Medicodelapala, Quetatrox, Dimka\nDecimocuarta Generación: Cancervero\nDecimoquinta Generación: Salva',
+ // Un regimiento por línea: «Nombre: invitación». La línea «Æsir: …» es el Discord de la coalición; sin enlace, sale como pendiente
+ aesir:'Æsir: https://discord.gg/2Zt54E6Ugz\n1erBH: https://discord.gg/PR6sQFshT6\n27th: https://discord.gg/4UKqqzkJHJ\n3rd: https://discord.gg/3rd-foxhole\n102VK:\nASEAN: https://discord.gg/nuAKvw8wAW\nBlue Rose: https://discord.gg/RCP69bSbRs\nBTeam:\nDIG: https://discord.gg/joindig\nFCF: https://discord.gg/uT6xHMNW7y\nLegio: https://discord.gg/Z3Q4eVcvrC',
  discord:'https://discord.com/servers/primer-batallon-hispanohablante-721822132060946484'};   // página pública del servidor; en Ajustes se puede poner una invitación
 const portada=p=>Object.fromEntries(Object.entries(DEF).map(([k,v])=>[k,k==='oficiales'?p?.[k]??v:p&&p[k]||v]));
-const invita=p=>/^https:\/\/(discord\.gg|discord\.com\/(invite|servers))\/[\w-]+$/.test(p.discord)?p.discord:'';
+const enlace=u=>/^https:\/\/(discord\.gg|discord\.com\/(invite|servers))\/[\w-]+$/.test(u||'')?u:'',invita=p=>enlace(p.discord);
+const regimientos=t=>t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.indexOf(':');return i<0?[l,'']:[l.slice(0,i).trim(),enlace(l.slice(i+1).trim())]}).filter(r=>r[0]);
+const esAesir=n=>/^(æ|ae)sir$/i.test(n);
 
 const romano=n=>[[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']].reduce((r,[v,l])=>{while(n>=v){r+=l;n-=v}return r},'');
 function escudo(n){
@@ -60,7 +64,7 @@ function escudo(n){
  return `<svg viewBox="18 0 164 216" aria-hidden="true"><polygon points="${p(1)}" fill="#0b1420"/><polygon points="${p(.94)}" fill="#f0b04d"/><polygon points="${p(.82)}" fill="#0b1420"/><polygon points="${p(.78)}" fill="#2f4d63"/>${r?'':`<polygon points="${[...Array(10)].map((_,i)=>{const a=(i*36-90)*Math.PI/180,q=i%2?19:48;return (100+q*Math.cos(a)).toFixed(1)+','+(106+q*Math.sin(a)).toFixed(1)}).join(' ')}" fill="#f0b04d"/>`}<text x="100" y="${r.length>4?123:127}" text-anchor="middle" font-family="Saira Semi Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="${r.length>4?50:r.length>3?52:62}" fill="#f1efe8">${r}</text></svg>`;
 }
 const generaciones=t=>t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.indexOf(':');return [i<0?'':l.slice(0,i).trim(),l.slice(i+1).split(',').map(x=>x.trim()).filter(Boolean)]}).filter(g=>g[1].length);
-const esGral=t=>/^general$/i.test(t);
+const esGral=t=>/^(general(es)?|mariscal(es)?)$/i.test(t);
 function honor(t){
  let num=0;
  return generaciones(t).map(([t,n])=>{const g=esGral(t),m=t.match(/^(.*?)\s*\((.+)\)$/);return `<li${g?' class="gral"':''}>${escudo(g?0:++num)}<div>${t?`<h3>${esc(m?m[1]:t)}${m?`<em>${esc(m[2])}</em>`:''}</h3>`:''}<p>${n.map(x=>`<span>${esc(x)}</span>`).join('')}</p></div></li>`}).join('');
@@ -76,5 +80,5 @@ function agenda(l){
   const que=a.dia?'La hora y los detalles son solo para miembros':[on?'<span class="on">En marcha</span>':`<b>${d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}</b>`,a.titulo?ty.n:'',a.region?esc(a.region):'',f>0?`${a.n}\u00a0${a.n===1?'apuntado':'apuntados'}, ${f===1?'falta':'faltan'}\u00a0${f}`:`${a.n}\u00a0${a.n===1?'apuntado':'apuntados'}`].filter(Boolean).join(' · ');
   return `<li style="--c:${ty.c}"><span class="fe"><b>${d.getDate()}</b>${d.toLocaleDateString('es-ES',{month:'short'}).replace('.','')}</span><div><h3>${esc(a.titulo||ty.n)}</h3><p>${dia} · ${que}</p></div>${T[a.tipo]?`<img src="/img/${a.tipo}.webp" alt="">`:''}</li>`}).join('')}</ul>`;
 }
-return {API,T,esc,api,sesion,entra,cara,cuenta,aviso,DEF,portada,invita,honor,generaciones,esGral,agenda};
+return {API,T,esc,api,sesion,entra,cara,cuenta,aviso,DEF,portada,invita,regimientos,esAesir,honor,generaciones,esGral,agenda};
 })();
