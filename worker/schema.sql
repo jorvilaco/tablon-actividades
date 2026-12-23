@@ -82,14 +82,14 @@ INSERT OR IGNORE INTO perms (rank, tipo) VALUES
   ('soldado','logistica'),('soldado','recursos'),('soldado','construccion'),('soldado','partisanos'),
   ('oficial','logistica'),('oficial','recursos'),('oficial','construccion'),('oficial','partisanos'),('oficial','instruccion'),('oficial','operacion');
 
--- Lo que recoge cada persona y dónde lo deja
+-- Lo que cada persona deja en la facility (lo de la refinería va en la web de Aela)
 CREATE TABLE IF NOT EXISTS recoleccion (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   t INTEGER NOT NULL,                 -- cuándo se apuntó, milisegundos UTC
   material TEXT NOT NULL,
   cantidad INTEGER NOT NULL,
-  destino TEXT NOT NULL,              -- refineria | facility
+  destino TEXT NOT NULL,              -- siempre facility
   region TEXT NOT NULL DEFAULT '',
   nota TEXT NOT NULL DEFAULT ''
 );

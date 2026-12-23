@@ -359,11 +359,11 @@ async function sugerencias(env, user) {
   ).bind(user.id).all();
   return { sugerencias: results };
 }
-// Recolección: totales de los últimos 30 días y lo último apuntado
+// Recolección (solo lo que se deja en la facility; lo de la refinería va en la web de Aela): totales de los últimos 30 días y lo último apuntado
 async function recoleccion(env) {
   const desde = Date.now() - 30 * DAY;
   const [tot, ult] = await env.DB.batch([
-    env.DB.prepare('SELECT material, destino, SUM(cantidad) AS n FROM recoleccion WHERE t>?1 GROUP BY material, destino').bind(desde),
+    env.DB.prepare('SELECT material, SUM(cantidad) AS n FROM recoleccion WHERE t>?1 GROUP BY material').bind(desde),
     env.DB.prepare(`SELECT r.id, r.t, r.material, r.cantidad, r.destino, r.region, r.nota, r.user_id AS porId, u.name AS por
       FROM recoleccion r JOIN users u ON u.id=r.user_id WHERE r.t>?1 ORDER BY r.t DESC LIMIT 50`).bind(desde),
   ]);
@@ -623,7 +623,7 @@ async function route(req, env, ctx) {
     const material = str(body.material, 60), cantidad = Math.floor(Number(body.cantidad) || 0);
     if (!material) fail(400, 'Falta el material.');
     if (cantidad < 1 || cantidad > 1000000) fail(400, 'La cantidad tiene que estar entre 1 y 1.000.000.');
-    if (!['refineria', 'facility'].includes(body.destino)) fail(400, 'Di si lo has dejado en la refinería o en la facility.');
+    if (body.destino !== 'facility') fail(400, 'Aquí solo se apunta lo que se deja en la facility. Lo de la refinería va en la web de Aela.');
     await env.DB.prepare('INSERT INTO recoleccion (id,user_id,t,material,cantidad,destino,region,nota) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)')
       .bind(rand(6), user.id, Date.now(), material, cantidad, body.destino, str(body.region, 40), str(body.nota, 80)).run();
     return json(env, await recoleccion(env), 201);

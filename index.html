@@ -324,13 +324,13 @@ Aquí hay sitio para quien quiere primera línea y para quien prefiere conducir 
    <div id="cal" hidden></div>
    <div id="rec" hidden>
     <form id="rfrm" class="caja">
-     <h2>Apuntar lo recolectado</h2>
+     <h2>Apuntar lo que dejas en la facility</h2>
+     <p class="hint">Aquí solo va lo que se deja en la facility. Lo de la refinería se apunta en la web de Aela.</p>
      <div class="fg">
       <label class="f">Material<select id="r-mat" required></select></label>
       <label class="f">Cantidad<input id="r-cant" type="number" min="1" max="1000000" inputmode="numeric" required placeholder="Ej. 1500"></label>
-      <label class="f">Dónde lo has dejado<select id="r-dest"><option value="refineria">Refinería</option><option value="facility">Facility</option></select></label>
       <label class="f">Región<select id="r-reg"></select></label>
-      <label class="f w">Detalle (opcional)<input id="r-nota" maxlength="80" placeholder="Ej. Refinería de Westgate, en la cola pública"></label>
+      <label class="f w">Detalle (opcional)<input id="r-nota" maxlength="80" placeholder="Ej. Facility del norte, en el almacén de recursos"></label>
      </div>
      <div class="fa"><button class="btn pri" type="submit" id="r-ok">Apuntar</button></div>
     </form>

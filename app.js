@@ -51,7 +51,7 @@ function seed(){
  add({id:'a6',tipo:'operacion',titulo:'Operación: defensa del puente',t:at(5,20,0),dur:180,region:'Great March',min:15,max:30,voz:'Operaciones',avisar:'@Regimiento',por:'Brea',rango:'mando',rtitulo:'Director de Operaciones',gente:fill(['Brea','Hierro'],9),r30:true,rep:true,nota:'Operación grande del regimiento. Brief en voz 15 min antes.',dir:['Brea','Hierro','Varek'],mapa:{e:{x:.5,y:.5}},aportes:[{k:'veh',n:'Tanque ligero',c:3},{k:'veh',n:'Camión',c:4},{k:'mat',n:'Gasolina',c:20}],lleva:[L2('veh|Tanque ligero','Brea'),L2('veh|Camión','Hierro')]});
  return L;
 }
-function seedRec(){const n=Date.now();return [['Nube','Salvamento (salvage)',2400,'refineria','Westgate',2],['Kessler','Componentes',900,'refineria','Westgate',5],['Hierro','Carbón',3200,'facility',"Callahan's Passage",26],['Nube','Azufre',650,'refineria','Westgate',49]].map(([por,material,cantidad,destino,region,h],i)=>({id:'r'+i,t:n-h*H,por,porId:por,material,cantidad,destino,region,nota:''}))}
+function seedRec(){const n=Date.now();return [['Nube','Salvamento (salvage)',2400,'facility','Westgate',2],['Kessler','Componentes',900,'facility','Westgate',5],['Hierro','Carbón',3200,'facility',"Callahan's Passage",26],['Nube','Azufre',650,'facility','Westgate',49]].map(([por,material,cantidad,destino,region,h],i)=>({id:'r'+i,t:n-h*H,por,porId:por,material,cantidad,destino,region,nota:''}))}
 const fix=a=>({puestos:[],serie:'',cada:'',mapa:{},aportes:[],lleva:[],...a,dir:a.dir||[],mapa:a.mapa||{},aportes:a.aportes||[],lleva:a.lleva||[],gp:a.gp&&a.gp.length===a.gente.length?a.gp:a.gente.map(()=>'')});
 
 let S;
@@ -139,9 +139,8 @@ const F={ahora:['Ahora',a=>!isEnd(a)&&a.t<=Date.now()+H],hoy:['Hoy',a=>!isEnd(a)
 
 // ---------- recolección y estadísticas ----------
 let REC=null,EST=null,SUG=null,DIAS=30,SF='';
-const BAN={rec:['recoleccion','Recolección','Apunta lo que recoges y dónde lo dejas, para que logística sepa qué hay.'],est:['estadisticas','Estadísticas','Quién mueve el regimiento: actividades, participación y recolección.'],sug:['sugerencias','Sugerencias','Propón mejoras para la web, vota las de otros y mira cómo van.'],men:['mensajes','Mensajes','Escribe en Discord con el nombre del bot.','sugerencias'],aju:['ajustes','Ajustes','Rangos, permisos, canales, menciones y portada. Solo para altos cargos.','estadisticas']};
+const BAN={rec:['recoleccion','Recolección','Apunta lo que dejas en la facility, para que logística sepa qué hay.'],est:['estadisticas','Estadísticas','Quién mueve el regimiento: actividades, participación y recolección.'],sug:['sugerencias','Sugerencias','Propón mejoras para la web, vota las de otros y mira cómo van.'],men:['mensajes','Mensajes','Escribe en Discord con el nombre del bot.','sugerencias'],aju:['ajustes','Ajustes','Rangos, permisos, canales, menciones y portada. Solo para altos cargos.','estadisticas']};
 const ESTADO={nueva:'Nueva',estudio:'En estudio',marcha:'En marcha',hecha:'Hecha',descartada:'Descartada'};
-const DEST={refineria:'Refinería',facility:'Facility'};
 const num=n=>Number(n).toLocaleString('es-ES');
 async function loadExtra(){
  try{
@@ -156,7 +155,7 @@ async function loadExtra(){
 }
 function recLocal(){
  const l=S.rec.filter(r=>r.t>Date.now()-30*D).sort((a,b)=>b.t-a.t),m={};
- for(const r of l){const k=r.material+'|'+r.destino;(m[k]=m[k]||{material:r.material,destino:r.destino,n:0}).n+=r.cantidad}
+ for(const r of l){const k=r.material;(m[k]=m[k]||{material:r.material,n:0}).n+=r.cantidad}
  return {totales:Object.values(m),ultimas:l.slice(0,50)};
 }
 function estLocal(){
@@ -176,19 +175,18 @@ function extra(){
  if(S.vista==='rec'){
   recForm();
   if(!REC){$('rlista').innerHTML='<div class="empty">Cargando…</div>';return}
-  const m={};for(const r of REC.totales)(m[r.material]=m[r.material]||{refineria:0,facility:0})[r.destino]=r.n;
-  const tot=Object.entries(m).map(([k,v])=>[k,v.refineria,v.facility,v.refineria+v.facility]).sort((a,b)=>b[3]-a[3]);
+  const tot=[...REC.totales].sort((a,b)=>b.n-a.n);
   const jefe=LIVE?U.editar:['oficial','mando'].includes(S.rol),me=meId();
-  $('rlista').innerHTML=!tot.length?'<div class="empty">Nadie ha apuntado nada en los últimos 30 días.</div>':`<div class="tcaja"><h3>Total de los últimos 30 días</h3><table><thead><tr><th>Material</th><th class="num">Refinería</th><th class="num">Facility</th><th class="num">Total</th></tr></thead><tbody>${tot.map(([k,a,b,c])=>`<tr><td>${esc(k)}</td><td class="num">${a?num(a):'—'}</td><td class="num">${b?num(b):'—'}</td><td class="num"><b>${num(c)}</b></td></tr>`).join('')}</tbody></table></div>
-  <div class="tcaja"><h3>Lo último</h3><table><thead><tr><th>Quién</th><th class="izq">Qué</th><th class="izq">Dónde</th><th></th></tr></thead><tbody>${REC.ultimas.map(r=>`<tr><td>${esc(r.por)}<small>${new Date(r.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}, ${hm(r.t)}</small></td><td class="izq"><b>${num(r.cantidad)}</b> ${esc(r.material)}</td><td class="izq">${DEST[r.destino]||''}${r.region||r.nota?`<small>${esc([r.region,r.nota].filter(Boolean).join(' · '))}</small>`:''}</td><td>${r.porId===me||jefe?`<button type="button" class="mini" data-rx="${esc(r.id)}">Borrar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+  $('rlista').innerHTML=!tot.length?'<div class="empty">Nadie ha apuntado nada en los últimos 30 días.</div>':`<div class="tcaja"><h3>Dejado en la facility en los últimos 30 días</h3><table><thead><tr><th>Material</th><th class="num">Cantidad</th></tr></thead><tbody>${tot.map(r=>`<tr><td>${esc(r.material)}</td><td class="num"><b>${num(r.n)}</b></td></tr>`).join('')}</tbody></table></div>
+  <div class="tcaja"><h3>Lo último</h3><table><thead><tr><th>Quién</th><th class="izq">Qué</th><th class="izq">Dónde</th><th></th></tr></thead><tbody>${REC.ultimas.map(r=>`<tr><td>${esc(r.por)}<small>${new Date(r.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}, ${hm(r.t)}</small></td><td class="izq"><b>${num(r.cantidad)}</b> ${esc(r.material)}</td><td class="izq">${esc(r.region||'Sin indicar')}${r.nota?`<small>${esc(r.nota)}</small>`:''}</td><td>${r.porId===me||jefe?`<button type="button" class="mini" data-rx="${esc(r.id)}">Borrar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
  }else if(S.vista==='est'){
   const t=(h,l,u,v)=>`<div class="tcaja"><h3>${h}</h3>${l.length?`<table><thead><tr><th>Nombre</th><th class="num">${u}</th></tr></thead><tbody>${l.map((x,i)=>`<tr class="${x.id===meId()?'yo':''}"><td>${i+1}. ${esc(x.name)}</td><td class="num">${num(x.n)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">${v}</div>`}</div>`;
-  $('est').innerHTML=`<div class="tabs">${[[7,'Últimos 7 días'],[30,'Últimos 30 días'],[0,'Desde el principio']].map(([d,n])=>`<button type="button" data-dias="${d}" aria-pressed="${DIAS===d}">${n}</button>`).join('')}</div>`+(EST?`<div class="ests">${t('Quién crea más',EST.crean,'Actividades','Aún no ha empezado ninguna actividad.')}${t('Quién participa más',EST.participan,'Actividades','Aún no ha participado nadie.')}${t('Quién recolecta más',EST.recogen,'Unidades','Aún no hay nada apuntado.')}</div><p class="hint">Cuentan las actividades que ya han empezado y no se han cancelado. Participar es estar apuntado, también en las que crea uno mismo.</p>`:'<div class="empty">Cargando…</div>');
+  $('est').innerHTML=`<div class="tabs">${[[7,'Últimos 7 días'],[30,'Últimos 30 días'],[0,'Desde el principio']].map(([d,n])=>`<button type="button" data-dias="${d}" aria-pressed="${DIAS===d}">${n}</button>`).join('')}</div>`+(EST?`<div class="ests">${t('Quién crea más',EST.crean,'Actividades','Aún no ha empezado ninguna actividad.')}${t('Quién participa más',EST.participan,'Actividades','Aún no ha participado nadie.')}${t('Quién deja más en la facility',EST.recogen,'Unidades','Aún no hay nada apuntado.')}</div><p class="hint">Cuentan las actividades que ya han empezado y no se han cancelado. Participar es estar apuntado, también en las que crea uno mismo.</p>`:'<div class="empty">Cargando…</div>');
  }
 }
 $('rfrm').addEventListener('submit',async e=>{
  e.preventDefault();
- const r={material:$('r-mat').value,cantidad:Math.floor(+$('r-cant').value),destino:$('r-dest').value,region:$('r-reg').value,nota:$('r-nota').value.trim()};
+ const r={material:$('r-mat').value,cantidad:Math.floor(+$('r-cant').value),destino:'facility',region:$('r-reg').value,nota:$('r-nota').value.trim()};
  $('r-ok').disabled=true;
  try{
   if(LIVE)REC=await api('/api/recoleccion','POST',r);
