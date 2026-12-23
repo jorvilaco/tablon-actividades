@@ -33,7 +33,7 @@ try{token=localStorage.getItem(TK)||''}catch(e){}
  if(h.get('session')){token=h.get('session');try{localStorage.setItem(TK,token)}catch(e){}}
  if(h.has('session')||le)history.replaceState(null,'',location.pathname+location.search);
  // Quien entró desde la página de propaganda vuelve a ella
- try{if(sessionStorage.getItem('tablon-volver')){sessionStorage.removeItem('tablon-volver');if(h.get('session'))location.replace('/propaganda')}}catch(e){}
+ try{const v=sessionStorage.getItem('tablon-volver');if(v){sessionStorage.removeItem('tablon-volver');if(h.get('session'))location.replace('/propaganda'+(/^\?v=[a-f0-9]+$/.test(v)?v:''))}}catch(e){}
  if(le)setTimeout(()=>toast(LERR[le]||'No se ha podido entrar con Discord.'),300);
 }
 

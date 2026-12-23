@@ -119,6 +119,8 @@ Lo que se guarda ahí manda sobre los valores de `worker/wrangler.toml`, que sol
 
 `https://1erbh.com/propaganda` (`propaganda.html` y `propaganda.js`) es un blog con etiquetas que lee cualquiera sin entrar. Publican los oficiales y el mando con su cuenta de Discord; el nivel se cambia en Ajustes → «Qué puede hacer cada nivel». Cada uno edita y borra lo suyo, y el mando todo.
 
+Los comentarios los lee cualquiera y los escribe cualquier miembro que entre con Discord (1000 caracteres, 50 al día). Cada uno borra los suyos y el mando, todos. Al borrar una publicación se borran sus comentarios.
+
 Los vídeos no se guardan aquí: se pega el enlace de YouTube, Twitch (clip o vídeo), Streamable o TikTok. Solo se incrustan esos sitios (`leerVideo` en `worker/src/index.js` y `SITIO` en `propaganda.js`).
 
 ## Quién lleva la web

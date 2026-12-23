@@ -234,7 +234,7 @@ button.map{padding:0;border:0;display:block;cursor:zoom-in}
 .qty{flex:none;display:flex;gap:4px;align-items:center}.qty button{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:transparent;font:600 18px var(--hd)}
 .qty input{width:62px;height:40px;text-align:center;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
 .catf{padding:12px 20px;border-top:1px solid var(--line);text-align:right}
-.hint{margin:6px 0 0;font-size:14px;color:var(--mute)}
+.hint{margin:6px 0 0;font-size:14px;color:var(--mute)}.hint a{color:inherit}
 .apo{display:grid;gap:4px}.apo h4{margin:2px 0 0;font:700 15px/1.2 var(--hd)}
 .arow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:4px 4px 4px 8px;border-radius:6px;background:color-mix(in srgb,var(--c) 8%,transparent);font-size:14px}
 .arow span{color:var(--mute)}.arow span b{color:var(--ink);margin-right:6px}
@@ -325,7 +325,7 @@ Aquí hay sitio para quien quiere primera línea y para quien prefiere conducir 
    <div id="rec" hidden>
     <form id="rfrm" class="caja">
      <h2>Apuntar lo que dejas en la facility</h2>
-     <p class="hint">Aquí solo va lo que se deja en la facility. Lo de la refinería se apunta en la web de Aela.</p>
+     <p class="hint">Aquí solo va lo que se deja en la facility. Lo de la refinería se apunta en la <a href="https://aela.nfml.net/" target="_blank" rel="noopener">web de Aela</a>.</p>
      <div class="fg">
       <label class="f">Material<select id="r-mat" required></select></label>
       <label class="f">Cantidad<input id="r-cant" type="number" min="1" max="1000000" inputmode="numeric" required placeholder="Ej. 1500"></label>

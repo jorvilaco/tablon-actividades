@@ -509,6 +509,11 @@ async function route(req, env, ctx) {
     const u = req.headers.get('authorization') ? await auth(req, env).catch(e => { if (e instanceof Http) return null; throw e; }) : null;
     return json(env, await propaganda(env, u));
   }
+  let mm;
+  if ((mm = p.match(/^\/api\/propaganda\/([a-f0-9]+)\/comentarios$/)) && m === 'GET') {
+    const u = req.headers.get('authorization') ? await auth(req, env).catch(e => { if (e instanceof Http) return null; throw e; }) : null;
+    return json(env, await comentarios(env, u, mm[1]));
+  }
 
   if (!p.startsWith('/api/')) return json(env, { error: 'No encontrado' }, 404);
   const user = await auth(req, env);
@@ -555,7 +560,6 @@ async function route(req, env, ctx) {
     for (const a of list) if (!serie || a.t - now < 2 * DAY) ctx.waitUntil(announce(env, a));
     return json(env, { actividades: list.map(pub) }, 201);
   }
-  let mm;
   if ((mm = p.match(/^\/api\/actividades\/([a-f0-9]+)$/)) && m === 'PUT') {
     const a = await getActivity(env, mm[1]);
     if (!a || a.cancelled) fail(404, 'Esa actividad ya no existe.');
@@ -683,8 +687,28 @@ async function route(req, env, ctx) {
     if (m === 'PUT') {
       const f = publicacion(body);
       await env.DB.prepare('UPDATE publicaciones SET titulo=?2, texto=?3, video=?4, tags=?5 WHERE id=?1').bind(x.id, f.titulo, f.texto, f.video, f.tags).run();
-    } else await env.DB.prepare('DELETE FROM publicaciones WHERE id=?1').bind(x.id).run();
+    } else await env.DB.batch([
+      env.DB.prepare('DELETE FROM publicaciones WHERE id=?1').bind(x.id),
+      env.DB.prepare('DELETE FROM comentarios WHERE post_id=?1').bind(x.id),
+    ]);
     return json(env, await propaganda(env, user));
+  }
+  // Comenta cualquier miembro; cada uno borra lo suyo y el mando, todo
+  if ((mm = p.match(/^\/api\/propaganda\/([a-f0-9]+)\/comentarios$/)) && m === 'POST') {
+    const texto = str(body.texto, 1000);
+    if (!texto) fail(400, 'Escribe algo antes de comentar.');
+    if (!(await env.DB.prepare('SELECT 1 FROM publicaciones WHERE id=?1').bind(mm[1]).first())) fail(404, 'Esa publicación ya no existe.');
+    const hoy = await env.DB.prepare('SELECT COUNT(*) AS n FROM comentarios WHERE user_id=?1 AND t>?2').bind(user.id, Date.now() - DAY).first();
+    if (hoy.n >= 50) fail(429, 'Como mucho cincuenta comentarios al día.');
+    await env.DB.prepare('INSERT INTO comentarios (id,post_id,user_id,t,texto) VALUES (?1,?2,?3,?4,?5)').bind(rand(6), mm[1], user.id, Date.now(), texto).run();
+    return json(env, await comentarios(env, user, mm[1]), 201);
+  }
+  if ((mm = p.match(/^\/api\/comentarios\/([a-f0-9]+)$/)) && m === 'DELETE') {
+    const x = await env.DB.prepare('SELECT * FROM comentarios WHERE id=?1').bind(mm[1]).first();
+    if (!x) fail(404, 'Ese comentario ya no está.');
+    if (x.user_id !== user.id && !esJefe(user)) fail(403, 'Solo quien lo escribió o el mando puede borrarlo.');
+    await env.DB.prepare('DELETE FROM comentarios WHERE id=?1').bind(x.id).run();
+    return json(env, await comentarios(env, user, x.post_id));
   }
   if (p === '/api/estadisticas' && m === 'GET') {
     const dias = [7, 30].includes(Number(url.searchParams.get('dias'))) ? Number(url.searchParams.get('dias')) : 0;
@@ -733,16 +757,23 @@ async function route(req, env, ctx) {
 const tocaPublicacion = (env, user, x) => esJefe(user) || (x.user_id === user.id && puedePublicar(env, user));
 async function propaganda(env, user) {
   const { results } = await env.DB.prepare(
-    'SELECT p.*, u.name AS por, u.title AS cargo FROM publicaciones p JOIN users u ON u.id=p.user_id ORDER BY p.t DESC LIMIT 300'
+    'SELECT p.*, u.name AS por, u.title AS cargo, (SELECT COUNT(*) FROM comentarios c WHERE c.post_id=p.id) AS nc FROM publicaciones p JOIN users u ON u.id=p.user_id ORDER BY p.t DESC LIMIT 300'
   ).all();
   return {
     publicaciones: results.map(x => ({
-      id: x.id, t: x.t, titulo: x.titulo, texto: x.texto, video: parse(x.video, null), tags: parse(x.tags, []), por: x.por, cargo: x.cargo || '',
+      id: x.id, t: x.t, titulo: x.titulo, texto: x.texto, video: parse(x.video, null), tags: parse(x.tags, []), por: x.por, cargo: x.cargo || '', nc: x.nc,
       ...(user && tocaPublicacion(env, user, x) ? { mia: true } : {}),
     })),
     yo: user ? { name: user.name, publica: puedePublicar(env, user) } : null,
     nivel: env.cfg.nombres[env.cfg.niveles.propaganda],
   };
+}
+// Los 300 últimos, del más antiguo al más nuevo
+async function comentarios(env, user, post) {
+  const { results } = await env.DB.prepare(
+    'SELECT c.id, c.t, c.texto, c.user_id, u.name AS por FROM comentarios c JOIN users u ON u.id=c.user_id WHERE c.post_id=?1 ORDER BY c.t DESC, c.id LIMIT 300'
+  ).bind(post).all();
+  return { comentarios: results.reverse().map(c => ({ id: c.id, t: c.t, texto: c.texto, por: c.por, ...(user && (c.user_id === user.id || esJefe(user)) ? { mia: true } : {}) })) };
 }
 // Reconoce el enlace y se queda solo con el sitio y el identificador: la web nunca incrusta una dirección cualquiera
 function leerVideo(v) {
