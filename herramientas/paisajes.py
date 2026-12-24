@@ -16,11 +16,6 @@ def warden(x, y, h, w, asta='#0a1322', g=5):
     return tela(x, y - h + 6, w, w * .57) + f'<path d="M{x} {y}V{y-h-6}" stroke="{asta}" stroke-width="{g}" stroke-linecap="round"/><circle cx="{x}" cy="{y-h-8}" r="{g}" fill="#f0b04d"/>'
 def grad(i, *st):
     return f'<linearGradient id="{i}" x2="0" y2="1">' + ''.join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in st) + '</linearGradient>'
-def bandera(x, y, h, w, luz='#2b5590', somb='#1d3d6b', blanco='#eef0ee', asta='#0a1322', g=5):
-    a, b = w * .52, h * .36
-    f = lambda t: f'M{x} {y-h+t:.1f}q{a*.5:.1f}-{h*.07:.1f} {a:.1f} 0t{w-a:.1f}-{h*.01:.1f}'
-    return (f'<path d="{f(4)}v{b:.1f}q-{(w-a)*.5:.1f} {h*.06:.1f}-{w-a:.1f} 0t-{a:.1f}-{h*.01:.1f}Z" fill="{luz}"/><path d="{f(4+b*.35)}v{b*.32:.1f}q-{(w-a)*.5:.1f} {h*.06:.1f}-{w-a:.1f} 0t-{a:.1f}-{h*.01:.1f}Z" fill="{blanco}"/>'
-            f'<path d="M{x+a:.1f} {y-h+4:.1f}q{(w-a)*.5:.1f} {h*.06:.1f} {w-a:.1f}-{h*.01:.1f}v{b:.1f}q-{(w-a)*.5:.1f} {h*.06:.1f}-{w-a:.1f} 0Z" fill="{somb}" opacity=".35"/><path d="M{x} {y}V{y-h-6}" stroke="{asta}" stroke-width="{g}" stroke-linecap="round"/><circle cx="{x}" cy="{y-h-8}" r="{g}" fill="#f0b04d"/>')
 def humo(x, y, k, c, o):
     return f'<path transform="translate({x} {y}) scale({k})" d="M-8 0C-26-46 8-66-8-112-20-150 22-176 66-194 50-156 46-132 52-104 60-56 24-36 26 0Z" fill="{c}" opacity="{o}"/>'
 def alambre(y, c, n=13, p=112):
@@ -81,7 +76,7 @@ def cuartel():
 BARCO = '<path d="M0 0H232L250-30H-22Z"/><path d="M62-30V-62H96V-84H138V-62H164V-30Z"/><rect x="108" y="-112" width="6" height="30"/><path d="M98-104H124" stroke-width="4"/><path d="M182-30V-46H206V-30ZM204-42H244V-37H204ZM18-30V-46H42V-30ZM-22-42H20V-37H-22Z"/>'
 
 def aesir():
-    """La coalición: una columna con las banderas de varios regimientos, y la flota detrás."""
+    """La coalición: una columna con la bandera warden, y la flota detrás."""
     W, H = 1300, 520
     s = f'<defs>{DEFS}<g id="bar">{BARCO}</g>' + grad('c', (0, '#14213a'), (.4, '#3b4f77'), (.62, '#a9808a'), (.74, '#efb277')) + grad('m', (0, '#4a628a'), (1, '#1c3152')) + grad('t', (0, '#14253f'), (1, '#070e1a')) + '</defs>'
     s += f'<rect width="{W}" height="{H}" fill="url(#c)"/><circle cx="820" cy="300" r="112" fill="#ffe9c2" opacity=".25"/><circle cx="820" cy="300" r="70" fill="#fff0d2"/>'
@@ -91,13 +86,10 @@ def aesir():
     s += '<g fill="#1a2d4c" stroke="#1a2d4c">' + u('bar', 566, 322, .5) + u('bar', 934, 318, .44) + '</g><g fill="#122340" stroke="#122340">' + u('bar', 1060, 350, .8) + '</g>' + humo(652, 278, .5, '#3a4766', .6) + humo(1158, 262, .7, '#3a4766', .6)
     loma = lambda x: 452 - 20 * math.exp(-((x - 900) / 340) ** 2)
     s += '<path d="M0 462' + ''.join(f'L{x} {loma(x):.1f}' for x in range(0, 1301, 20)) + 'V520H0Z" fill="#14253f"/>'
-    # la warden y una distinta por regimiento; colores inventados, ninguna copia un emblema
-    tel = [None, ('#c23a2b', '#f1d9a0'), ('#3d7a56', '#eef0ee'), ('#f0b04d', '#17273a'), ('#6d4f9c', '#eef0ee'), ('#2f8296', '#f1d9a0'), ('#e9e6dc', '#c23a2b')]
-    for i, c in enumerate(tel):
-        x = 572 + i * 100
-        y = loma(x)
-        alto = 190 + (i * 37) % 44
-        s += (bandera(x + 11, y, alto, 88, luz=c[0], somb='#0a1322', blanco=c[1], g=4) if c else warden(x + 11, y, alto, 96, g=4)) + '<g fill="#0b1628">' + u('mar', x, f'{y + 3 - 32:.1f}', 1.08) + '</g>'
+    # columna con una sola bandera, la warden
+    for x, k in ((592, 1.04), (676, 1.08), (760, 1.04), (930, 1.06), (1014, 1.08), (1098, 1.04), (1182, 1.07)):
+        s += '<g fill="#0b1628">' + u('mar', x, f'{loma(x) + 3 - 30 * k:.1f}', k) + '</g>'
+    s += warden(856, loma(856) + 2, 262, 196) + '<g fill="#0b1628">' + u('mar', 844, f'{loma(844) + 3 - 34:.1f}', 1.14) + '</g>'
     s += '<path d="M0 484Q240 456 520 474T1300 468V520H0Z" fill="url(#t)"/>' + alambre(524, '#050b15')
     return W, H, s
 
