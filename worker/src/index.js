@@ -190,6 +190,12 @@ async function discord(env, method, path, body) {
   }
   return null;
 }
+// Discord corta en 1024: los que no caben se cuentan, para no dejar un nombre a medias
+function lista(l) {
+  let i = 0, s = '';
+  while (i < l.length && s.length + l[i].length < 1000) s += (i ? ', ' : '') + l[i++];
+  return s + (i < l.length ? ` y ${l.length - i} más` : '');
+}
 function mentionOf(a) {
   return a._men ? `<@&${a._men}>` : '';
 }
@@ -242,7 +248,7 @@ function messageFor(env, a, { ping = false } = {}) {
         ...(a.aportes.some(q => q.k === 'veh') ? [{ name: 'Vehículos', value: a.aportes.filter(q => q.k === 'veh').map(q => { const w = a.lleva.filter(c => c.i === 'veh|' + q.n); return `${q.n} ${w.length}/${q.c}${w.length ? ' (' + w.map(c => c.name).join(', ') + ')' : ''}`; }).join('\n').slice(0, 1000) }] : []),
         ...(a.aportes.some(q => q.k === 'mat') ? [{ name: 'Material', value: a.aportes.filter(q => q.k === 'mat').map(q => { const w = a.lleva.find(c => c.i === 'mat|' + q.n); return `${q.n} ×${q.c}: ${w ? 'lo lleva ' + w.name : 'falta'}`; }).join('\n').slice(0, 1000) }] : []),
         ...(a.puestos.length ? [{ name: 'Puestos', value: a.puestos.map(q => `${q.n}: ${a.gp.filter(x => x === q.n).length}/${q.c}`).join(' · ').slice(0, 1000) }] : []),
-        { name: 'Apuntados', value: n ? a.ids.map((id, i) => `<@${id}>${a.gp[i] ? ` (${a.gp[i]})` : ''}`).join(', ').slice(0, 1000) : 'nadie aún' },
+        { name: 'Apuntados', value: n ? lista(a.ids.map((id, i) => `<@${id}>${a.gp[i] ? ` (${a.gp[i]})` : ''}`)) : 'nadie aún' },
       ],
       footer: { text: `Creada por ${a.por}${a.cada ? (a.cada === 'dia' ? ' · se repite cada día' : ' · se repite cada semana') : ''}${a.r30 ? ` · recordatorio ${txtAntes(env.cfg.avisos.antes)} antes` : ''}${a.rep ? ` · aviso ${txtCada(env.cfg.avisos.cada)} si falta gente` : ''}` },
     }],
@@ -278,13 +284,13 @@ async function getActivities(env, where, binds) {
     `SELECT a.*, u.name AS por, u.rank AS rango, u.title AS rtitle FROM activities a LEFT JOIN users u ON u.id=a.creator_id WHERE ${where} ORDER BY a.t`
   ).bind(...binds).all();
   if (!acts.length) return [];
-  const ids = acts.map(a => a.id);
+  const ids = JSON.stringify(acts.map(a => a.id));     // en un solo valor: D1 admite 100 por consulta
   const { results: ss } = await env.DB.prepare(
-    `SELECT s.activity_id, s.puesto, u.id, u.name FROM signups s JOIN users u ON u.id=s.user_id WHERE s.activity_id IN (${ids.map(() => '?').join(',')}) ORDER BY s.created`
-  ).bind(...ids).all();
+    `SELECT s.activity_id, s.puesto, u.id, u.name FROM signups s JOIN users u ON u.id=s.user_id WHERE s.activity_id IN (SELECT value FROM json_each(?1)) ORDER BY s.created`
+  ).bind(ids).all();
   const { results: cl } = await env.DB.prepare(
-    `SELECT c.activity_id, c.item, u.id, u.name FROM claims c JOIN users u ON u.id=c.user_id WHERE c.activity_id IN (${ids.map(() => '?').join(',')}) ORDER BY c.created`
-  ).bind(...ids).all();
+    `SELECT c.activity_id, c.item, u.id, u.name FROM claims c JOIN users u ON u.id=c.user_id WHERE c.activity_id IN (SELECT value FROM json_each(?1)) ORDER BY c.created`
+  ).bind(ids).all();
   const avis = {};
   for (const a of acts) if (!(a.avisar in avis)) avis[a.avisar] = await mentionId(env, a.avisar);
   return acts.map(a => {
@@ -409,7 +415,8 @@ async function join(env, ctx, id, user, on, puesto = null) {
     if (a.max && a.ids.length >= a.max) fail(409, 'Ya está completa.');
     await env.DB.prepare('INSERT OR IGNORE INTO signups (activity_id,user_id,created,puesto) VALUES (?1,?2,?3,?4)').bind(id, user.id, Date.now(), puesto || '').run();
   } else {
-    await env.DB.prepare('DELETE FROM signups WHERE activity_id=?1 AND user_id=?2').bind(id, user.id).run();
+    // Quien se va suelta también lo que iba a llevar, si no parecería cubierto
+    await env.DB.batch(['signups', 'claims'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE activity_id=?1 AND user_id=?2`).bind(id, user.id)));
   }
   const b = await getActivity(env, id);
   if (on && !b.min_sent && b.ids.length >= b.min) {
