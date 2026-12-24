@@ -2,6 +2,7 @@
 Uso: python3 -I herramientas/paisajes.py     (desde la raíz del repo; después, herramientas/exportar.py)"""
 import math, pathlib, random
 OUT = pathlib.Path('herramientas/svg')
+exec(pathlib.Path('herramientas/bandera.py').read_text(encoding='utf-8').split('if __name__')[0])     # tela(): la bandera warden
 SOL = '<path d="M-13-47C-13-53-7-59 1-59S14-53 14-47Z"/><rect x="-16" y="-48" width="33" height="3.4" rx="1.7"/><path d="M-6-46H8V-39Q1-35-6-39Z"/><path d="M-9-38Q1-42 11-37L13-8H-12Z"/><path d="M-22-36H-9V-17H-20Z"/><path d="M-12-10H1L-4 12-7 30H-16L-13 10Z"/><path d="M0-10H13L15 10 22 29H13L6 11Z"/>'
 ARMA = '<path d="M8-34 22-22 19-18 5-27Z"/><path d="M-4-20 33-37 34.500-34-2-16Z"/>'
 HOMBRO = '<path d="M9-35 19-24 12-15 6-20Z"/><path d="M10-18 13-17-14-72-17-71Z"/>'          # fusil al hombro
@@ -11,6 +12,8 @@ CAM = '<path d="M0 0H96V-44Q48-62 0-44Z"/><path d="M100 0V-40H124L134-22H156V0Z"
 DEFS = f'<g id="sol">{SOL}{ARMA}</g><g id="mar">{SOL}{HOMBRO}</g><g id="sen">{SENT}</g><g id="tan">{TANQUE}</g><g id="cam">{CAM}</g>'
 def u(i, x, y, k=1.0, extra=''):
     return f'<use href="#{i}" transform="translate({x} {y}) scale({k if not isinstance(k, tuple) else f"{k[0]} {k[1]}"})"{extra}/>'
+def warden(x, y, h, w, asta='#0a1322', g=5):
+    return tela(x, y - h + 6, w, w * .57) + f'<path d="M{x} {y}V{y-h-6}" stroke="{asta}" stroke-width="{g}" stroke-linecap="round"/><circle cx="{x}" cy="{y-h-8}" r="{g}" fill="#f0b04d"/>'
 def grad(i, *st):
     return f'<linearGradient id="{i}" x2="0" y2="1">' + ''.join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in st) + '</linearGradient>'
 def bandera(x, y, h, w, luz='#2b5590', somb='#1d3d6b', blanco='#eef0ee', asta='#0a1322', g=5):
@@ -46,7 +49,7 @@ def frente():
     s += '<path d="M0 552' + ''.join(f'L{x} {loma(x):.1f}' for x in range(0, 1301, 20)) + 'V620H0Z" fill="#162946"/><g fill="#0c1729">'
     for x, k in ((560, 1.0), (640, 1.06), (722, 1.02), (804, 1.08), (886, 1.04), (1086, 1.06), (1164, 1.02), (1242, 1.07)):
         s += u('mar', x, f'{loma(x) + 3 - 30 * k:.1f}', k)
-    s += '</g>' + bandera(996, loma(996) + 2, 236, 172, luz='#2d5a99') + '<g fill="#0c1729">' + u('mar', 984, f'{loma(984) + 3 - 34:.1f}', 1.14) + '</g>'
+    s += '</g>' + warden(996, loma(996) + 2, 236, 176) + '<g fill="#0c1729">' + u('mar', 984, f'{loma(984) + 3 - 34:.1f}', 1.14) + '</g>'
     # primer plano
     s += f'<path d="M0 578Q220 540 470 562T900 548 1300 556V620H0Z" fill="url(#t)"/><g fill="#0f1d33"><rect x="1010" y="544" width="58" height="21" rx="10"/><rect x="1064" y="546" width="58" height="21" rx="10"/><rect x="1118" y="544" width="58" height="21" rx="10"/><rect x="1036" y="527" width="58" height="21" rx="10"/><rect x="1090" y="528" width="58" height="21" rx="10"/></g>' + alambre(622, '#050b15')
     return W, H, s
@@ -65,7 +68,7 @@ def cuartel():
         return (f'<path d="M{x} {y}L{x+w*.36:.0f} {y-h}H{x+w*.8:.0f}L{x+w} {y}Z" fill="url(#tela)"/><path d="M{x} {y}L{x+w*.36:.0f} {y-h}L{x+w*.62:.0f} {y}Z" fill="#5a7395"/><path d="M{x+w*.2:.0f} {y}L{x+w*.36:.0f} {y-h*.78:.0f}L{x+w*.5:.0f} {y}Z" fill="{luz}"/>'
                 f'<path d="M{x+w*.36:.0f} {y-h}V{y}" stroke="#22395a" stroke-width="3"/><path d="M{x+w*.36:.0f} {y-h}H{x+w*.8:.0f}" stroke="#a9bbd6" stroke-width="4"/>')
     s += tienda(600, 392, 210, 96, '#f0b04d') + tienda(960, 388, 190, 88, '#e39a3c')
-    s += bandera(858, 404, 232, 150)
+    s += warden(858, 404, 232, 156)
     s += '<path d="M0 420Q260 382 560 396T1300 386V520H0Z" fill="#14253f"/>'
     s += '<g fill="#0c182b">' + u('cam', 1080, 412, .98) + '</g><path d="M1186 376H1198L1206 390H1186Z" fill="#8fa5c4" opacity=".7"/>'
     s += '<g fill="#8a6a3a"><rect x="604" y="396" width="44" height="30"/><rect x="652" y="396" width="44" height="30"/><rect x="628" y="364" width="44" height="30"/></g><path d="M604 407H696M628 375H672" stroke="#5c4522" stroke-width="3.500"/><g fill="#c23a2b"><rect x="706" y="392" width="24" height="34" rx="4"/><rect x="734" y="392" width="24" height="34" rx="4"/></g><path d="M706 403H758M706 415H758" stroke="#8d281c" stroke-width="2.500"/>'
@@ -88,13 +91,13 @@ def aesir():
     s += '<g fill="#1a2d4c" stroke="#1a2d4c">' + u('bar', 566, 322, .5) + u('bar', 934, 318, .44) + '</g><g fill="#122340" stroke="#122340">' + u('bar', 1060, 350, .8) + '</g>' + humo(652, 278, .5, '#3a4766', .6) + humo(1158, 262, .7, '#3a4766', .6)
     loma = lambda x: 452 - 20 * math.exp(-((x - 900) / 340) ** 2)
     s += '<path d="M0 462' + ''.join(f'L{x} {loma(x):.1f}' for x in range(0, 1301, 20)) + 'V520H0Z" fill="#14253f"/>'
-    # una bandera distinta por regimiento; colores inventados, ninguna copia un emblema
-    tel = [('#2d5a99', '#eef0ee'), ('#c23a2b', '#f1d9a0'), ('#3d7a56', '#eef0ee'), ('#f0b04d', '#17273a'), ('#6d4f9c', '#eef0ee'), ('#2f8296', '#f1d9a0'), ('#e9e6dc', '#c23a2b')]
-    for i, (a, b) in enumerate(tel):
+    # la warden y una distinta por regimiento; colores inventados, ninguna copia un emblema
+    tel = [None, ('#c23a2b', '#f1d9a0'), ('#3d7a56', '#eef0ee'), ('#f0b04d', '#17273a'), ('#6d4f9c', '#eef0ee'), ('#2f8296', '#f1d9a0'), ('#e9e6dc', '#c23a2b')]
+    for i, c in enumerate(tel):
         x = 572 + i * 100
         y = loma(x)
         alto = 190 + (i * 37) % 44
-        s += bandera(x + 11, y, alto, 88, luz=a, somb='#0a1322', blanco=b, g=4) + '<g fill="#0b1628">' + u('mar', x, f'{y + 3 - 32:.1f}', 1.08) + '</g>'
+        s += (bandera(x + 11, y, alto, 88, luz=c[0], somb='#0a1322', blanco=c[1], g=4) if c else warden(x + 11, y, alto, 96, g=4)) + '<g fill="#0b1628">' + u('mar', x, f'{y + 3 - 32:.1f}', 1.08) + '</g>'
     s += '<path d="M0 484Q240 456 520 474T1300 468V520H0Z" fill="url(#t)"/>' + alambre(524, '#050b15')
     return W, H, s
 

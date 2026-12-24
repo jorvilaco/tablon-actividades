@@ -100,8 +100,9 @@ def humo(x, y):
     return f'<path d="M{x} {y}Q{x-14} {y-18} {x+8} {y-26}Q{x+4} {y-50} {x+36} {y-46}Q{x+70} {y-54} {x+72} {y-28}Q{x+60} {y-12} {x+34} {y-16}Q{x+20} {y-2} {x} {y}Z" fill="{S3}" opacity=".55" stroke="none"/>'
 def camion(x, k=1.0):
     return f'<g transform="translate({x} {222-160*k:.0f}) scale({k})">' + ICONOS['logistica'].replace(estrella(100, 58, 15), '') + '</g>'
+exec(pathlib.Path('herramientas/bandera.py').read_text(encoding='utf-8').split('if __name__')[0])     # tela(): la bandera warden
 def bandera(x, h):
-    return linea(f'M{x} 222V{222-h}', G1, 4) + f'<path d="M{x+4} {222-h+4}Q{x+30} {222-h-8} {x+56} {222-h+6}T{x+104} {222-h+4}V{222-h+58}Q{x+80} {222-h+68} {x+54} {222-h+56}T{x+4} {222-h+58}Z" fill="{S1}"/><path d="M{x+5} {222-h+31}Q{x+30} {222-h+19} {x+55} {222-h+32}T{x+103} {222-h+31}" fill="none" stroke="{C1}" stroke-width="15" stroke-linecap="butt"/>'
+    return linea(f'M{x} 222V{222-h}', G1, 4) + '<g stroke="none">' + tela(x + 1, 222 - h + 1, 108, 62, campo=N, borde=N, blanco=N, op=0) + tela(x + 4, 222 - h + 4, 102, 56) + '</g>'
 
 def escenas():
     ref = humo(706, 78) + humo(796, 48) + g(chimenea(690, 140) + chimenea(780, 170) + f'<path d="M640 222V150L680 128V150L720 128V150L760 128V222Z" fill="{S1}"/><path d="M654 170H672V188H654ZM694 170H712V188H694ZM730 170H748V188H730Z" fill="{G1}"/>'
