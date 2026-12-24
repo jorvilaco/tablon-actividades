@@ -485,6 +485,8 @@ function pickPuesto(a){
  dlg(`<h2>Elige puesto</h2><p>${esc(a.titulo)} · ${esc(when(a))}</p><div class="pick" data-pa="${esc(a.id)}">${opts}<button type="button" class="btn" data-ps="">Donde haga falta<small>${cur===''?'tu puesto':'sin puesto fijo'}</small></button></div><div class="fa"><button class="btn" type="button" data-close="1">Volver</button></div>`);
 }
 function askCancel(a){
+ const n=a.gente.length;
+ if(!a.serie||!S.acts.some(x=>x.serie===a.serie&&x.id!==a.id&&x.t>a.t))return dlg(`<h2>Cancelar actividad</h2><p>¿Seguro que quieres cancelar <b>${esc(a.titulo)}</b> (${esc(when(a))})? ${n?`El bot avisa en Discord ${n===1?'a la persona apuntada':`a las ${n} personas apuntadas`}. `:''}No se puede deshacer.</p><div class="fa"><button class="btn" type="button" data-close="1">Volver</button><button type="button" class="btn pri" data-xc="${esc(a.id)}|0">Sí, cancelar</button></div>`);
  dlg(`<h2>Cancelar actividad</h2><p><b>${esc(a.titulo)}</b> se repite. ¿Qué quieres cancelar?</p><div class="pick"><button type="button" class="btn" data-xc="${esc(a.id)}|0">Solo esta<small>${esc(when(a))}</small></button><button type="button" class="btn" data-xc="${esc(a.id)}|1">Esta y las siguientes<small>${S.acts.filter(x=>x.serie===a.serie&&x.t>=a.t).length} en total</small></button></div><div class="fa"><button class="btn" type="button" data-close="1">Volver</button></div>`);
 }
 function showAccount(){
@@ -508,7 +510,7 @@ async function doJoin(a,on,puesto){
   return;
  }
  const i=myIdx(a);S.sel=a.id;
- if(!on){a.gente.splice(i,1);a.gp.splice(i,1);toast('Te has desapuntado.')}
+ if(!on){a.gente.splice(i,1);a.gp.splice(i,1);a.lleva=a.lleva.filter(c=>c.id!=='Tú');toast('Te has desapuntado.')}
  else if(i>=0){a.gp[i]=puesto||'';toast('Puesto cambiado.')}
  else{a.gente.push('Tú');a.gp.push(puesto||'');toast(a.gente.length===a.min?`¡Mínimo alcanzado! El bot avisaría: ya sois ${a.min}, podéis salir.`:'Apuntado. Te llegaría recordatorio por Discord.')}
  render();
@@ -532,7 +534,7 @@ async function doCancel(a,serie){
  S.acts=S.acts.filter(x=>!ids.includes(x.id));if(ids.includes(S.sel))S.sel=S.acts[0]?.id||'';
  if($('info').open)$('info').close();
  render();
- toast(ids.length>1?`Canceladas ${ids.length} actividades.`:LIVE?`Cancelada. El bot avisa a los ${a.gente.length} apuntados.`:`Cancelada. El bot avisaría a los ${a.gente.length} apuntados.`);
+ toast(ids.length>1?`Canceladas ${ids.length} actividades.`:!a.gente.length?'Cancelada.':`Cancelada. El bot ${LIVE?'avisa':'avisaría'} ${a.gente.length===1?'a la persona apuntada':`a las ${a.gente.length} personas apuntadas`}.`);
 }
 
 // ---------- formulario ----------
@@ -723,7 +725,7 @@ document.addEventListener('click',async e=>{
  else if(d.ps!==undefined){const a=find(b.closest('[data-pa]')?.dataset.pa);$('info').close();if(a)await doJoin(a,true,d.ps)}
  else if(d.v){S.sel=d.v;render();if(innerWidth<980)$('preview').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
  else if(d.e){const a=find(d.e);if(a)openForm(false,null,a)}
- else if(d.x){const a=find(d.x);if(!a)return;if(a.serie&&S.acts.some(x=>x.serie===a.serie&&x.id!==a.id&&x.t>a.t))askCancel(a);else{b.disabled=true;await doCancel(a,false)}}
+ else if(d.x){const a=find(d.x);if(a)askCancel(a)}
  else if(d.xc){const[id,s]=d.xc.split('|'),a=find(id);if(a)await doCancel(a,s==='1')}
 });
 addEventListener('claude:export',e=>e.detail.setRows('#lista',S.acts.map(a=>({Actividad:a.titulo,Tipo:(T[a.tipo]||{}).n,'Cuándo':when(a),'Región':a.region,'Mínimo':a.min,'Máximo':a.max||'',Puestos:a.puestos.map(q=>`${q.n} ${used(a,q.n)}/${q.c}`).join(', '),Encuentro:ptTxt(a,'e'),Destino:ptTxt(a,'d'),'Vehículos':a.aportes.filter(q=>q.k==='veh').map(q=>`${q.n} ${lleva(a,'veh|'+q.n).length}/${q.c}`).join(', '),Material:a.aportes.filter(q=>q.k==='mat').map(q=>`${q.n} ×${q.c}${lleva(a,'mat|'+q.n).length?' (cubierto)':''}`).join(', '),Apuntados:a.gente.map((p,i)=>a.gp[i]?`${p} (${a.gp[i]})`:p).join(', '),Estado:status(a)[0],Repite:repTxt(a),Creada_por:a.por,Comandante:a.dir[0]||'',Subcomandantes:subs(a).join(', '),Nota:a.nota}))));
