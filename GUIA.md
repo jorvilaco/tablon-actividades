@@ -77,7 +77,7 @@ Subir a GitHub guarda el código, pero no cambia lo que se ve en 1erbh.com.
 
 ## Cómo funciona el rango
 
-Al entrar con Discord, el servidor lee los roles de la persona en el servidor del regimiento y le asigna el rango más alto que tenga (`RANGOS` en `wrangler.toml`). Para leer los nombres de los roles hace falta que el bot ya esté en el servidor; hasta entonces todos entran como Recluta. Se vuelve a comprobar cada 15 minutos, así que si alguien asciende o se va del servidor, la web lo sabe sin que haga nada. El rango se comprueba siempre en el servidor, nunca en el navegador, y no se puede falsear.
+Al entrar con Discord, el servidor lee los roles de la persona en el servidor del regimiento y le asigna el rango más alto que tenga (`RANGOS` en `wrangler.toml`). Quien está en el Discord pero no tiene ningún rol de rango no es del batallón: no entra ni puede usar los botones del bot, y ve la web como un visitante (`RANGO_POR_DEFECTO = "no"`; se cambia en Ajustes → «Rangos y roles de Discord»). Se vuelve a comprobar cada 15 minutos, así que si alguien asciende o se va del servidor, la web lo sabe sin que haga nada. El rango se comprueba siempre en el servidor, nunca en el navegador, y no se puede falsear.
 
 ## Listas de vehículos y objetos
 
@@ -127,6 +127,16 @@ Lo que se guarda ahí manda sobre los valores de `worker/wrangler.toml`, que sol
 `menu.css` y `bh.js` son comunes a todas (menú, vuelta de Discord, agenda, cuadro de honor); `sitio.css` e `inicio.js`, de la portada y El batallón. Si se añade una página, hay que ponerla también en `wrangler.toml`.
 
 **Agenda pública** (`GET /api/publico`): los próximos catorce días, sin lugar, mapa, nombres, notas, voz ni material. Qué se ve de cada tipo se elige en Ajustes → «Qué ve un visitante de las actividades»; de partida, de operaciones y partisanos solo sale el tipo y el día. Si un título nombra una región o un pueblo del mapa, se cambia por el tipo.
+
+## Pedidos
+
+Pestaña **Pedidos** de `/actividades`: el material que hace falta, con su barra. Los hay de cada día (vuelven a cero a medianoche, hora de España), puntuales y de rares. Los ponen y cierran los oficiales (Ajustes → «Qué puede hacer cada nivel»). Aportar a un pedido es una entrada de Recolección con el pedido apuntado: si se borra, la barra baja.
+
+Solo los ve quien tenga uno de los roles de Ajustes → «Quién ve los pedidos» (de partida, «Warden Temporal») y el mando. A los demás tampoco les sale en Recolección lo que se aporta a un pedido.
+
+## Google
+
+La web está dada de alta en Google Search Console (propiedad `https://1erbh.com/`). La comprueba la etiqueta `google-site-verification` de `index.html`: no la quites. Si se añade una página pública, ponla en `sitemap.xml`.
 
 ## Propaganda
 

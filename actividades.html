@@ -230,7 +230,12 @@ button.map{padding:0;border:0;display:block;cursor:zoom-in}
 .est-t{display:inline-block;font:700 13px/1 var(--hd);padding:5px 9px;border-radius:99px;background:var(--line);color:var(--ink)}
 .est-t.estudio{background:var(--oro);color:#13202f}.est-t.marcha{background:#2f5f93;color:#fff}.est-t.hecha{background:#2f7a3a;color:#fff}.est-t.descartada{opacity:.65}
 .sg .resp{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
-#rec,#rlista,#est,#sug,#slista{display:grid;gap:18px}
+.pgr{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.peds h2{font-size:26px}.peds .hint{margin:2px 0 12px}
+.pd .row{flex-wrap:nowrap;align-items:start}.pd .row>:last-child{flex:none}
+.pd .prog{height:22px;overflow:hidden}.pd .prog i{border-radius:6px 0 0 6px}.pd .prog.ok i{border-radius:6px}
+.pd .cnt b{font-size:24px}.pd .nota{color:var(--mute)}.pd .pct{font:700 24px/1 var(--hd)}
+#ped,#rec,#rlista,#est,#sug,#slista{display:grid;gap:18px}
 .caja{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
 .caja h2,.caja h3{font-size:24px}
 .tcaja{overflow-x:auto}
@@ -274,13 +279,14 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
 <main class="band" id="tab">
  <div class="wrap">
   <section aria-label="Actividades">
-   <div class="views" id="views"><button type="button" data-vista="tablon">Tablón</button><button type="button" data-vista="cal">Calendario</button><button type="button" data-vista="rec">Recolección</button><button type="button" data-vista="est">Estadísticas</button><button type="button" data-vista="sug">Sugerencias</button><button type="button" data-vista="men" hidden>Mensajes</button><button type="button" data-vista="aju" hidden>Ajustes</button></div>
+   <div class="views" id="views"><button type="button" data-vista="tablon">Tablón</button><button type="button" data-vista="cal">Calendario</button><button type="button" data-vista="ped" hidden>Pedidos</button><button type="button" data-vista="rec">Recolección</button><button type="button" data-vista="est">Estadísticas</button><button type="button" data-vista="sug">Sugerencias</button><button type="button" data-vista="men" hidden>Mensajes</button><button type="button" data-vista="aju" hidden>Ajustes</button></div>
    <button type="button" class="btn vlista" data-lista="veh">Vehículos y objetos</button>
    <div id="ban" class="vban" hidden></div>
    <div class="tabs" id="tabs"></div>
    <div class="chips" id="chips"></div>
    <div id="lista"></div>
    <div id="cal" hidden></div>
+   <div id="ped" hidden></div>
    <div id="rec" hidden>
     <form id="rfrm" class="caja">
      <h2>Apuntar lo que dejas en la facility</h2>
@@ -289,6 +295,7 @@ main.calv .wrap{grid-template-columns:minmax(0,1fr)}main.calv aside{position:sta
       <label class="f">Material<select id="r-mat" required></select></label>
       <label class="f">Cantidad<input id="r-cant" type="number" min="1" max="1000000" inputmode="numeric" required placeholder="Ej. 1500"></label>
       <label class="f">Región<select id="r-reg"></select></label>
+      <label class="f" id="l-ped" hidden>Para un pedido<select id="r-ped"></select></label>
       <label class="f w">Detalle (opcional)<input id="r-nota" maxlength="80" placeholder="Ej. Facility del norte, en el almacén de recursos"></label>
      </div>
      <div class="fa"><button class="btn pri" type="submit" id="r-ok">Apuntar</button></div>

@@ -63,9 +63,12 @@ async function withConfig(env) {
   const a = Object.fromEntries(results.map(r => [r.k, parse(r.v, null)]));
   const cfg = {
     rangos: a.rangos?.roles || parse(env.RANGOS, {}),
-    defecto: a.rangos?.defecto || env.RANGO_POR_DEFECTO || 'recluta',
+    // 'no' = quien no tiene ningún rol de rango no es del batallón y no entra
+    defecto: a.rangos?.defecto || env.RANGO_POR_DEFECTO || 'no',
     nombres: { recluta: 'Recluta', soldado: 'Tropa', oficial: 'Oficiales', mando: 'Mando', ...parse(env.NOMBRES_RANGO, {}), ...a.rangos?.nombres },
-    niveles: { editar: 'oficial', mensajes: 'mando', propaganda: 'oficial', ...a.niveles },
+    niveles: { editar: 'oficial', mensajes: 'mando', propaganda: 'oficial', pedidos: 'oficial', ...a.niveles },
+    // Roles de Discord que ven los pedidos (el mando los ve siempre)
+    verPedidos: a.pedidos?.roles || ['Warden Temporal', 'Warden Temporal *'],
     canales: a.canales || {},
     menciones: a.menciones || Object.entries(parse(env.MENCIONES, {})).map(([n, r]) => ({ n, r })),
     avisos: { antes: 30, cada: 1, ...a.avisos },
@@ -82,6 +85,16 @@ const esJefe = user => user.rank === 'mando' || !!user.admin;
 const puedeEditar = (env, user) => nivel(user, env.cfg.niveles.editar);
 const puedeEscribir = (env, user) => esJefe(user) || nivel(user, env.cfg.niveles.mensajes);
 const puedePublicar = (env, user) => esJefe(user) || nivel(user, env.cfg.niveles.propaganda);
+const puedePedir = (env, user) => esJefe(user) || nivel(user, env.cfg.niveles.pedidos);
+const NO_MIEMBRO = 'Esto es solo para miembros del 1erBH: tu cuenta de Discord no tiene ningún rango del batallón. Si acabas de entrar, pide a un oficial el rol de Recluta.';
+const esMiembro = user => RANKS.includes(user.rank);
+async function vePedidos(env, user) {
+  if (esJefe(user)) return true;
+  const mios = parse(user.roles, []);
+  if (!mios.length || !env.cfg.verPedidos.length) return false;
+  // Si no se puede leer la lista de roles, no se enseñan
+  return ((await roleList(env)) || []).some(r => mios.includes(r.id) && env.cfg.verPedidos.some(n => isRole(r, n)));
+}
 const canalDe = (env, tipo) => env.cfg.pruebas ? env.CHANNEL_ID : env.cfg.canales[tipo] || env.cfg.canales.general || env.CHANNEL_ID;
 const txtAntes = m => m === 60 ? '1 h' : m + ' min';
 const txtCada = h => h === 1 ? 'cada hora' : `cada ${h} horas`;
@@ -150,8 +163,9 @@ async function rankFromRoles(env, roles) {
     if (!title) title = r.name;
     lvl = Math.max(lvl, i);
   }
-  return { rank: RANKS[lvl] || env.cfg.defecto, title };
+  return { rank: RANKS[lvl] || sinRango(env), title };
 }
+const sinRango = env => env.cfg.defecto === 'no' ? 'fuera' : env.cfg.defecto;
 function memberName(m) {
   return m.nick || m.user.global_name || m.user.username;
 }
@@ -163,11 +177,11 @@ function memberAvatar(env, m) {
 async function saveMember(env, m) {
   let rk = await rankFromRoles(env, m.roles || []);
   // Si Discord no contesta, se queda con el rango que ya tenía
-  if (!rk) rk = await env.DB.prepare('SELECT rank, title FROM users WHERE id=?1').bind(m.user.id).first() || { rank: env.cfg.defecto, title: '' };
-  const u = { id: m.user.id, name: memberName(m), avatar: memberAvatar(env, m), rank: rk.rank, title: rk.title };
+  if (!rk) rk = await env.DB.prepare('SELECT rank, title FROM users WHERE id=?1').bind(m.user.id).first() || { rank: sinRango(env), title: '' };
+  const u = { id: m.user.id, name: memberName(m), avatar: memberAvatar(env, m), rank: rk.rank, title: rk.title, roles: JSON.stringify(m.roles || []) };
   await env.DB.prepare(
-    'INSERT INTO users (id,name,avatar,rank,checked,title) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET name=?2, avatar=?3, rank=?4, checked=?5, title=?6'
-  ).bind(u.id, u.name, u.avatar, u.rank, Date.now(), u.title).run();
+    'INSERT INTO users (id,name,avatar,rank,checked,title,roles) VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(id) DO UPDATE SET name=?2, avatar=?3, rank=?4, checked=?5, title=?6, roles=?7'
+  ).bind(u.id, u.name, u.avatar, u.rank, Date.now(), u.title, u.roles).run();
   return u;
 }
 
@@ -371,14 +385,44 @@ async function sugerencias(env, user) {
   return { sugerencias: results };
 }
 // Recolección (solo lo que se deja en la facility; lo de la refinería va en la web de Aela): totales de los últimos 30 días y lo último apuntado
-async function recoleccion(env) {
-  const desde = Date.now() - 30 * DAY;
+async function recoleccion(env, user) {
+  const desde = Date.now() - 30 * DAY, ve = await vePedidos(env, user);
+  // Lo aportado a un pedido solo lo ve quien ve los pedidos (y cada uno, lo suyo)
   const [tot, ult] = await env.DB.batch([
-    env.DB.prepare('SELECT material, SUM(cantidad) AS n FROM recoleccion WHERE t>?1 GROUP BY material').bind(desde),
-    env.DB.prepare(`SELECT r.id, r.t, r.material, r.cantidad, r.destino, r.region, r.nota, r.user_id AS porId, u.name AS por
-      FROM recoleccion r JOIN users u ON u.id=r.user_id WHERE r.t>?1 ORDER BY r.t DESC LIMIT 50`).bind(desde),
+    env.DB.prepare("SELECT material, SUM(cantidad) AS n FROM recoleccion WHERE t>?1 AND (?2 OR pedido='' OR user_id=?3) GROUP BY material").bind(desde, ve ? 1 : 0, user.id),
+    env.DB.prepare(`SELECT r.id, r.t, r.material, r.cantidad, r.destino, r.region, r.nota, r.pedido<>'' AS ped, r.user_id AS porId, u.name AS por
+      FROM recoleccion r JOIN users u ON u.id=r.user_id WHERE r.t>?1 AND (?2 OR r.pedido='' OR r.user_id=?3) ORDER BY r.t DESC LIMIT 50`).bind(desde, ve ? 1 : 0, user.id),
   ]);
-  return { totales: tot.results, ultimas: ult.results };
+  const abiertos = ve ? (await env.DB.prepare('SELECT id, material, para FROM pedidos WHERE cerrado=0 ORDER BY t').all()).results : [];
+  return { totales: tot.results, ultimas: ult.results, pedidos: abiertos };
+}
+const PEDIDOS = ['dia', 'puntual', 'rares'];
+// Medianoche de hoy en España (también los días que cambia la hora)
+function medianoche(now = Date.now()) {
+  const h = t => { const [a, b, c] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(t).split(':').map(Number); return ((a * 60 + b) * 60 + c) * 1000; };
+  const t = now - h(now) - now % 1000, d = h(t);
+  return d > DAY / 2 ? t + DAY - d : t - d;
+}
+async function pedidos(env, user) {
+  const { results: l } = await env.DB.prepare('SELECT p.*, u.name AS por FROM pedidos p JOIN users u ON u.id=p.user_id WHERE p.cerrado=0 ORDER BY p.t').all();
+  const { results: ap } = await env.DB.prepare(
+    `SELECT r.pedido, r.user_id AS id, u.name, SUM(r.cantidad) AS n FROM recoleccion r JOIN pedidos p ON p.id=r.pedido JOIN users u ON u.id=r.user_id
+     WHERE p.cerrado=0 AND (p.tipo<>'dia' OR r.t>=?1) GROUP BY r.pedido, r.user_id ORDER BY n DESC, u.name`
+  ).bind(medianoche()).all();
+  return {
+    pedidos: l.map(p => {
+      const g = ap.filter(x => x.pedido === p.id);
+      return { id: p.id, tipo: p.tipo, material: p.material, cantidad: p.cantidad, para: p.para, por: p.por, t: p.t, lleva: g.reduce((n, x) => n + x.n, 0), gente: g.map(({ id, name, n }) => ({ id, name, n })) };
+    }),
+    pedir: puedePedir(env, user),
+  };
+}
+function pedido(b) {
+  const material = str(b.material, 60), cantidad = Math.floor(Number(b.cantidad) || 0);
+  if (!PEDIDOS.includes(b.tipo)) fail(400, 'Tipo de pedido no válido.');
+  if (!material) fail(400, 'Falta el material.');
+  if (cantidad < 1 || cantidad > 100000000) fail(400, 'La cantidad tiene que estar entre 1 y 100.000.000.');
+  return { tipo: b.tipo, material, cantidad, para: str(b.para, 80) };
 }
 // Solo cuentan las actividades que ya han empezado y no se han cancelado (así una serie futura no infla los números)
 async function estadisticas(env, dias) {
@@ -432,7 +476,10 @@ async function join(env, ctx, id, user, on, puesto = null) {
 async function auth(req, env) {
   const u = await sesion(req, env);
   const como = req.headers.get('x-ver-como');
-  if (!u.admin) return { ...u, admin: 0, lleva: false };
+  if (!u.admin) {
+    if (!esMiembro(u)) fail(403, NO_MIEMBRO);
+    return { ...u, admin: 0, lleva: false };
+  }
   if (como === 'admin') return { ...u, rank: 'mando', title: 'Administrador', lleva: true };
   return { ...u, admin: 0, lleva: true, ...(RANKS.includes(como) ? { rank: como, title: '' } : {}) };
 }
@@ -499,15 +546,17 @@ async function route(req, env, ctx) {
     const mr = await fetch(`${API}/users/@me/guilds/${env.GUILD_ID}/member`, { headers: { Authorization: 'Bearer ' + access_token } });
     if (mr.status === 404) return back(env, 'login_error=noguild');
     if (!mr.ok) { console.error('member', mr.status, await mr.text()); return back(env, 'login_error=discord'); }
+    if (!(await roleList(env))) return back(env, 'login_error=discord');
     const u = await saveMember(env, await mr.json());
+    if (!esMiembro(u)) return back(env, 'login_error=nomiembro');
     return back(env, 'session=' + await newSession(env, u.id));
   }
   // Solo para pruebas en local: entra sin Discord (DEV_LOGIN=1 en .dev.vars, nunca en producción)
   if (p === '/dev-login' && env.DEV_LOGIN === '1') {
     const id = url.searchParams.get('id') || '1';
-    const rank = RANKS.includes(url.searchParams.get('rank')) ? url.searchParams.get('rank') : 'recluta';
-    await env.DB.prepare('INSERT INTO users (id,name,avatar,rank,checked) VALUES (?1,?2,\'\',?3,?4) ON CONFLICT(id) DO UPDATE SET name=?2, rank=?3, checked=?4')
-      .bind(id, url.searchParams.get('name') || 'Prueba', rank, Date.now()).run();
+    const rank = [...RANKS, 'fuera'].includes(url.searchParams.get('rank')) ? url.searchParams.get('rank') : 'recluta';
+    await env.DB.prepare('INSERT INTO users (id,name,avatar,rank,checked,roles) VALUES (?1,?2,\'\',?3,?4,?5) ON CONFLICT(id) DO UPDATE SET name=?2, rank=?3, checked=?4, roles=?5')
+      .bind(id, url.searchParams.get('name') || 'Prueba', rank, Date.now(), JSON.stringify((url.searchParams.get('roles') || '').split(',').filter(Boolean))).run();
     return back(env, 'session=' + await newSession(env, id));
   }
 
@@ -535,9 +584,10 @@ async function route(req, env, ctx) {
   const body = m === 'POST' || m === 'PUT' ? await req.json().catch(() => ({})) : {};
 
   if (p === '/api/me' && m === 'GET') {
+    const ve = await vePedidos(env, user);
     return json(env, {
       user: { id: user.id, name: user.name, avatar: user.avatar, rank: user.rank, title: user.title || '', admin: !!user.admin, lleva: user.lleva,
-        jefe: esJefe(user), editar: puedeEditar(env, user), escribir: puedeEscribir(env, user) },
+        jefe: esJefe(user), editar: puedeEditar(env, user), escribir: puedeEscribir(env, user), pedidos: ve, pedir: ve && puedePedir(env, user) },
       perms: await permsTable(env),
       nombres: env.cfg.nombres,
       publico: env.cfg.publico,
@@ -638,22 +688,52 @@ async function route(req, env, ctx) {
     }
     return json(env, { ok: true, canceladas: todas.map(x => x.id) });
   }
-  if (p === '/api/recoleccion' && m === 'GET') return json(env, await recoleccion(env));
+  if (p === '/api/recoleccion' && m === 'GET') return json(env, await recoleccion(env, user));
   if (p === '/api/recoleccion' && m === 'POST') {
-    const material = str(body.material, 60), cantidad = Math.floor(Number(body.cantidad) || 0);
+    let material = str(body.material, 60), pid = '';
+    const cantidad = Math.floor(Number(body.cantidad) || 0);
+    if (body.pedido) {
+      const x = await vePedidos(env, user) && await env.DB.prepare('SELECT id, material FROM pedidos WHERE id=?1 AND cerrado=0').bind(String(body.pedido)).first();
+      if (!x) fail(404, 'Ese pedido ya no está abierto.');
+      pid = x.id; material = x.material;
+    }
     if (!material) fail(400, 'Falta el material.');
     if (cantidad < 1 || cantidad > 1000000) fail(400, 'La cantidad tiene que estar entre 1 y 1.000.000.');
     if (body.destino !== 'facility') fail(400, 'Aquí solo se apunta lo que se deja en la facility. Lo de la refinería va en la web de Aela.');
-    await env.DB.prepare('INSERT INTO recoleccion (id,user_id,t,material,cantidad,destino,region,nota) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)')
-      .bind(rand(6), user.id, Date.now(), material, cantidad, body.destino, str(body.region, 40), str(body.nota, 80)).run();
-    return json(env, await recoleccion(env), 201);
+    await env.DB.prepare('INSERT INTO recoleccion (id,user_id,t,material,cantidad,destino,region,nota,pedido) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)')
+      .bind(rand(6), user.id, Date.now(), material, cantidad, body.destino, str(body.region, 40), str(body.nota, 80), pid).run();
+    return json(env, await recoleccion(env, user), 201);
   }
   if ((mm = p.match(/^\/api\/recoleccion\/([a-f0-9]+)$/)) && m === 'DELETE') {
     const r = await env.DB.prepare('SELECT user_id FROM recoleccion WHERE id=?1').bind(mm[1]).first();
     if (!r) fail(404, 'Eso ya no está apuntado.');
     if (r.user_id !== user.id && !puedeEditar(env, user)) fail(403, 'Tu rango no puede borrar lo que apuntan otros.');
     await env.DB.prepare('DELETE FROM recoleccion WHERE id=?1').bind(mm[1]).run();
-    return json(env, await recoleccion(env));
+    return json(env, await recoleccion(env, user));
+  }
+  if (p === '/api/pedidos' || p.startsWith('/api/pedidos/')) {
+    if (!(await vePedidos(env, user))) fail(403, 'Los pedidos solo los ven los roles que ha elegido el mando.');
+    if (p === '/api/pedidos' && m === 'GET') return json(env, await pedidos(env, user));
+    if (!puedePedir(env, user)) fail(403, 'Tu rango no puede poner ni cambiar pedidos.');
+    if (p === '/api/pedidos' && m === 'POST') {
+      const f = pedido(body);
+      const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM pedidos WHERE cerrado=0').first();
+      if (n.n >= 60) fail(409, 'Ya hay sesenta pedidos abiertos. Cierra alguno antes.');
+      await env.DB.prepare('INSERT INTO pedidos (id,tipo,material,cantidad,para,user_id,t) VALUES (?1,?2,?3,?4,?5,?6,?7)')
+        .bind(rand(6), f.tipo, f.material, f.cantidad, f.para, user.id, Date.now()).run();
+      return json(env, await pedidos(env, user), 201);
+    }
+    if ((mm = p.match(/^\/api\/pedidos\/([a-f0-9]+)$/)) && (m === 'PUT' || m === 'DELETE')) {
+      const x = await env.DB.prepare('SELECT * FROM pedidos WHERE id=?1 AND cerrado=0').bind(mm[1]).first();
+      if (!x) fail(404, 'Ese pedido ya no está abierto.');
+      if (m === 'PUT') {
+        const f = pedido(body);
+        const ya = f.material !== x.material && await env.DB.prepare('SELECT 1 FROM recoleccion WHERE pedido=?1').bind(x.id).first();
+        if (ya) fail(409, 'Ya hay gente que ha aportado: no se puede cambiar el material. Cierra este pedido y pon otro.');
+        await env.DB.prepare('UPDATE pedidos SET tipo=?2, material=?3, cantidad=?4, para=?5 WHERE id=?1').bind(x.id, f.tipo, f.material, f.cantidad, f.para).run();
+      } else await env.DB.prepare('UPDATE pedidos SET cerrado=?2 WHERE id=?1').bind(x.id, Date.now()).run();
+      return json(env, await pedidos(env, user));
+    }
   }
   if (p === '/api/sugerencias' && m === 'GET') return json(env, await sugerencias(env, user));
   if (p === '/api/sugerencias' && m === 'POST') {
@@ -893,6 +973,7 @@ async function ajustes(env, user) {
     roles: roles && roles.map(({ id, name, men }) => ({ id, name, men })), canales,
     rangos: { roles: rangos, defecto: cfg.defecto, nombres: cfg.nombres },
     niveles: cfg.niveles, canal: cfg.canales, avisos: cfg.avisos, portada: cfg.portada, publico: cfg.publico,
+    verPedidos: (roles || []).filter(r => cfg.verPedidos.some(n => isRole(r, n))).map(r => r.id),
     menciones: cfg.menciones.map(x => ({ n: x.n, r: x.r && (roles || []).find(r => isRole(r, x.r))?.id || '' })),
     pruebas: cfg.pruebas, canalPruebas: env.CHANNEL_ID, lleva: !!user.admin,
     perms: await permsTable(env),
@@ -907,13 +988,17 @@ async function validar(env, user, k, b) {
     for (const n of [...RANKS].reverse()) roles[n] = (Array.isArray(b.roles?.[n]) ? b.roles[n] : []).map(String).filter(i => ids.has(i) && !vistos.has(i) && vistos.add(i));
     if (!roles.mando.length) fail(400, `Deja al menos un rol en ${env.cfg.nombres.mando}, o nadie podría cambiar los ajustes.`);
     return {
-      roles, defecto: ['recluta', 'soldado'].includes(b.defecto) ? b.defecto : 'recluta',
+      roles, defecto: ['recluta', 'soldado'].includes(b.defecto) ? b.defecto : 'no',
       nombres: Object.fromEntries(RANKS.map(n => [n, str(b.nombres?.[n], 20) || env.cfg.nombres[n]])),
     };
   }
   if (k === 'niveles') {
     const de = (v, d) => ['soldado', 'oficial', 'mando'].includes(v) ? v : d;
-    return { editar: de(b.editar, 'oficial'), mensajes: de(b.mensajes, 'mando'), propaganda: de(b.propaganda, 'oficial') };
+    return { editar: de(b.editar, 'oficial'), mensajes: de(b.mensajes, 'mando'), propaganda: de(b.propaganda, 'oficial'), pedidos: de(b.pedidos, 'oficial') };
+  }
+  if (k === 'pedidos') {
+    const ids = new Set((await rol()).map(r => r.id));
+    return { roles: [...new Set((Array.isArray(b.roles) ? b.roles : []).map(String))].filter(i => ids.has(i)) };
   }
   if (k === 'canales') {
     const l = (await channelList(env)) || fail(502, 'Discord no contesta. Prueba otra vez en un minuto.');
@@ -978,6 +1063,7 @@ async function interactions(req, env, ctx) {
     if (act !== 'join' && act !== 'leave') return eph('Botón desconocido.');
     if (it.guild_id !== env.GUILD_ID) return eph('Esto solo funciona en el servidor del regimiento.');
     const user = await saveMember(env, it.member);
+    if (!esMiembro(user)) return eph(NO_MIEMBRO);
     try {
       const a = await join(env, ctx, id, user, act === 'join');
       const { allowed_mentions, ...m } = messageFor(env, a);

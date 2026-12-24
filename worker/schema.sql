@@ -4,9 +4,10 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,          -- ID de usuario de Discord
   name TEXT NOT NULL,
   avatar TEXT NOT NULL DEFAULT '',
-  rank TEXT NOT NULL,           -- recluta | soldado | oficial | mando
+  rank TEXT NOT NULL,           -- recluta | soldado | oficial | mando | fuera (no es del batallón)
   title TEXT NOT NULL DEFAULT '', -- nombre del rango en Discord (Cabo, Teniente…)
   checked INTEGER NOT NULL DEFAULT 0,
+  roles TEXT NOT NULL DEFAULT '', -- JSON con los ID de sus roles de Discord
   admin INTEGER NOT NULL DEFAULT 0  -- 1 = lleva la web: cambia el estado de las sugerencias
 );
 
@@ -91,9 +92,23 @@ CREATE TABLE IF NOT EXISTS recoleccion (
   cantidad INTEGER NOT NULL,
   destino TEXT NOT NULL,              -- siempre facility
   region TEXT NOT NULL DEFAULT '',
-  nota TEXT NOT NULL DEFAULT ''
+  nota TEXT NOT NULL DEFAULT '',
+  pedido TEXT NOT NULL DEFAULT ''     -- pedidos.id si cuenta para uno
 );
 CREATE INDEX IF NOT EXISTS recoleccion_t ON recoleccion (t);
+CREATE INDEX IF NOT EXISTS recoleccion_pedido ON recoleccion (pedido, t);
+
+-- Pedidos de material: lo que hace falta, con su barra de progreso
+CREATE TABLE IF NOT EXISTS pedidos (
+  id TEXT PRIMARY KEY,
+  tipo TEXT NOT NULL,                 -- dia (vuelve a cero cada medianoche, hora de España) | puntual | rares
+  material TEXT NOT NULL,
+  cantidad INTEGER NOT NULL,
+  para TEXT NOT NULL DEFAULT '',      -- para qué es o dónde se deja
+  user_id TEXT NOT NULL,
+  t INTEGER NOT NULL,
+  cerrado INTEGER NOT NULL DEFAULT 0  -- cuándo se cerró, 0 = abierto
+);
 
 -- Sugerencias para la web, votos y estado de cada una
 CREATE TABLE IF NOT EXISTS sugerencias (
@@ -113,7 +128,7 @@ CREATE TABLE IF NOT EXISTS votos (
 
 -- Ajustes que cambian los altos cargos desde la web (lo que no esté aquí sale de wrangler.toml)
 CREATE TABLE IF NOT EXISTS ajustes (
-  k TEXT PRIMARY KEY,                 -- rangos | niveles | canales | menciones | avisos | portada | publico | pruebas
+  k TEXT PRIMARY KEY,                 -- rangos | niveles | canales | menciones | avisos | portada | publico | pedidos | pruebas
   v TEXT NOT NULL,                    -- JSON
   user_id TEXT NOT NULL,              -- quién lo cambió por última vez
   t INTEGER NOT NULL

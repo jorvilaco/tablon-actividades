@@ -28,8 +28,8 @@ CHANNEL_ID = "1585033263364317285"   # #pruebas-tablon
 # Roles de Discord (por nombre o por ID) que dan cada nivel de permisos, de menor a mayor.
 # Manda el más alto. Los nombres se buscan en el servidor con el bot; "Oficial *" vale para todos los que empiezan así.
 RANGOS = '{"recluta":["Recluta"],"soldado":["Soldado Raso","Soldado Primero","Cabo"],"oficial":["Sargento","Teniente","Oficial *"],"mando":["General","Mariscal","Comandante","Director de *","Subdirector de *","Ingeniero Jefe"]}'
-# Rango para quien no tiene ninguno de esos roles
-RANGO_POR_DEFECTO = "recluta"
+# Quien no tiene ninguno de esos roles: "no" = no es del batallón y no entra; o "recluta" / "soldado"
+RANGO_POR_DEFECTO = "no"
 # Nombre que se ve en la web para cada rango (opcional)
 NOMBRES_RANGO = '{"recluta":"Recluta","soldado":"Tropa","oficial":"Oficiales","mando":"Mando"}'
 # Opciones de "Avisar a" y el rol de Discord (nombre o ID) al que menciona cada una ("" = sin mención real)

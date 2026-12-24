@@ -7,7 +7,7 @@ const T={logistica:{n:'Logística',c:'#c48a1d'},recursos:{n:'Recursos y farmeo',
 
 // ---------- sesión ----------
 // Discord devuelve siempre a la portada; de ahí se va a la página desde la que se quiso entrar.
-const LERR={cancelado:'Has cancelado el inicio de sesión.',caducado:'El inicio de sesión ha caducado. Prueba otra vez.',noguild:'Tu cuenta de Discord no está en el servidor del regimiento.',discord:'Discord no ha respondido bien. Prueba otra vez.'};
+const LERR={cancelado:'Has cancelado el inicio de sesión.',caducado:'El inicio de sesión ha caducado. Prueba otra vez.',noguild:'Tu cuenta de Discord no está en el servidor del regimiento.',nomiembro:'La parte de miembros es solo para el 1erBH, y tu cuenta de Discord no tiene ningún rango del batallón. Si acabas de entrar, pide a un oficial el rol de Recluta.',discord:'Discord no ha respondido bien. Prueba otra vez.'};
 let aviso='';
 {
  const h=new URLSearchParams(location.hash.slice(1)),se=h.get('session'),le=h.get('login_error');

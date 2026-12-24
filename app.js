@@ -75,7 +75,7 @@ async function api(path,method='GET',body){
  if(!r.ok)throw new Error(j.error||'Error '+r.status);
  return j;
 }
-function logoutLocal(){verComo('');token='';U=null;ESPERA=false;MSG=AJ=null;$('men').innerHTML=$('aju').innerHTML='';S.acts=[];try{localStorage.removeItem(TK)}catch(e){};render()}
+function logoutLocal(){verComo('');token='';U=null;ESPERA=false;MSG=AJ=PED=REC=null;$('men').innerHTML=$('aju').innerHTML='';S.acts=[];try{localStorage.removeItem(TK)}catch(e){};render()}
 let ESPERA=!!token;   // hay sesión guardada y aún no ha contestado el servidor
 async function loadLive(){
  if(!token){render();return}
@@ -128,13 +128,14 @@ const repTxt=a=>a.cada==='dia'?'Se repite cada día':a.cada==='semana'?'Se repit
 const F={ahora:['Ahora',a=>!isEnd(a)&&a.t<=Date.now()+H],hoy:['Hoy',a=>!isEnd(a)&&same(new Date(a.t),new Date())],semana:['Esta semana',a=>!isEnd(a)&&a.t<Date.now()+7*D],mias:['Mis apuntes',a=>mine(a)],todas:['Todas',a=>true]};
 
 // ---------- recolección y estadísticas ----------
-let REC=null,EST=null,SUG=null,DIAS=30,SF='';
-const BAN={rec:['recoleccion','Recolección','Apunta lo que dejas en la facility, para que logística sepa qué hay.'],est:['estadisticas','Estadísticas','Quién mueve el regimiento: actividades, participación y recolección.'],sug:['sugerencias','Sugerencias','Propón mejoras para la web, vota las de otros y mira cómo van.'],men:['mensajes','Mensajes','Escribe en Discord con el nombre del bot.','sugerencias'],aju:['ajustes','Ajustes','Rangos, permisos, canales, menciones y portada. Solo para altos cargos.','estadisticas']};
+let REC=null,EST=null,SUG=null,PED=null,DIAS=30,SF='';
+const BAN={ped:['recoleccion','Pedidos','El material que hace falta y cuánto llevamos entre todos.'],rec:['recoleccion','Recolección','Apunta lo que dejas en la facility, para que logística sepa qué hay.'],est:['estadisticas','Estadísticas','Quién mueve el regimiento: actividades, participación y recolección.'],sug:['sugerencias','Sugerencias','Propón mejoras para la web, vota las de otros y mira cómo van.'],men:['mensajes','Mensajes','Escribe en Discord con el nombre del bot.','sugerencias'],aju:['ajustes','Ajustes','Rangos, permisos, canales, menciones y portada. Solo para altos cargos.','estadisticas']};
 const ESTADO={nueva:'Nueva',estudio:'En estudio',marcha:'En marcha',hecha:'Hecha',descartada:'Descartada'};
 const num=n=>Number(n).toLocaleString('es-ES');
 async function loadExtra(){
  try{
-  if(S.vista==='rec')REC=LIVE?await api('/api/recoleccion'):recLocal();
+  if(S.vista==='ped'&&U?.pedidos)PED=await api('/api/pedidos');
+  else if(S.vista==='rec')REC=LIVE?await api('/api/recoleccion'):recLocal();
   else if(S.vista==='est'){const d=DIAS,r=LIVE?await api('/api/estadisticas?dias='+d):estLocal();if(d===DIAS)EST=r}
   else if(S.vista==='sug'&&LIVE)SUG=(await api('/api/sugerencias')).sugerencias;
   else if(S.vista==='men'&&U?.escribir){if(!MSG)MSG=await api('/api/mensajes')}
@@ -157,8 +158,60 @@ function recForm(){
  if(!$('r-mat').options.length)$('r-mat').innerHTML=((window.OBJETOS||{}).mat||[]).slice(0,2).map(g=>`<optgroup label="${esc(g.g)}">${g.l.map(o=>`<option>${esc(o.n)}</option>`).join('')}</optgroup>`).join('');
  const l=REGS.length?REGS.map(r=>r.n):REG;
  if($('r-reg').options.length!==l.length+1){const v=$('r-reg').value;$('r-reg').innerHTML='<option value="">Sin indicar</option>'+l.map(r=>`<option>${esc(r)}</option>`).join('');$('r-reg').value=l.includes(v)?v:''}
+ recPed();
+}
+function recPed(){
+ const l=(REC?.pedidos||[]).filter(p=>p.material===$('r-mat').value),v=$('r-ped').value;
+ $('l-ped').hidden=!l.length;
+ $('r-ped').innerHTML='<option value="">Para ninguno</option>'+l.map(p=>opt(p.id,p.para||p.material)).join('');
+ $('r-ped').value=l.some(p=>p.id===v)?v:'';
+}
+$('r-mat').addEventListener('change',recPed);
+// ---------- pedidos ----------
+const PT={dia:['Cada día','#2f5f93','Vuelven a cero a medianoche, hora de España.'],puntual:['Puntuales','#c0402f','Se quedan hasta que se cierran.'],rares:['Rares','#7a64a0','Lo más escaso, para que no se gaste en otra cosa.']};
+const pct=p=>Math.min(100,Math.floor(p.lleva/p.cantidad*100));
+function pedDraw(){
+ if(!PED){$('ped').innerHTML='<div class="empty">Cargando…</div>';return}
+ const card=p=>{const ok=p.lleva>=p.cantidad,me=meId();return `<article class="card pd" style="--c:${PT[p.tipo][1]}"><div class="row"><h3>${esc(p.material)}</h3>${ok?'<span class="st ok">Completo</span>':`<span class="pct">${pct(p)} %</span>`}</div>
+ ${p.para?`<p class="nota">${esc(p.para)}</p>`:''}
+ <div><div class="prog${ok?' ok':''}" role="progressbar" aria-label="${esc(p.material)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct(p)}"><i style="width:${p.lleva?Math.max(1.5,pct(p)):0}%"></i></div>
+ <div class="cnt"><b>${num(p.lleva)}</b> de ${num(p.cantidad)}${ok?'':` · faltan ${num(p.cantidad-p.lleva)}`}</div></div>
+ ${p.gente.length?`<div class="ppl">${p.gente.slice(0,8).map(g=>`<span class="${g.id===me?'me':''}">${esc(g.name)} · ${num(g.n)}</span>`).join('')}${p.gente.length>8?`<span>y ${p.gente.length-8} más</span>`:''}</div>`:''}
+ <div class="acts"><button type="button" class="btn pri" data-pd="a|${esc(p.id)}">Aportar</button>${PED.pedir?`<button type="button" class="btn" data-pd="e|${esc(p.id)}">Editar</button><button type="button" class="btn" data-pd="x|${esc(p.id)}">Cerrar</button>`:''}</div></article>`};
+ $('ped').innerHTML=(PED.pedir?'<div><button type="button" class="btn pri" data-pd="n|">Poner un pedido</button></div>':'')+(PED.pedidos.length?Object.entries(PT).map(([k,[h,,t]])=>{const l=PED.pedidos.filter(p=>p.tipo===k).sort((a,b)=>(a.lleva>=a.cantidad)-(b.lleva>=b.cantidad)||a.t-b.t);return l.length?`<section class="peds"><h2>${h}</h2><p class="hint">${t}</p><div class="pgr">${l.map(card).join('')}</div></section>`:''}).join('')+'<p class="hint">Si te equivocas al aportar, bórralo en Recolección y la barra baja sola. Estos pedidos solo los ven los roles que elige el mando: no los enseñes fuera.</p>':`<div class="empty"><img src="img/casco.webp" alt="">No hay ningún pedido abierto.${PED.pedir?' Pon el primero.':''}</div>`);
+}
+function pedForm(p){
+ const mats=(window.OBJETOS||{}).mat||[],hay=mats.some(g=>g.l.some(o=>o.n===p?.material));
+ dlg(`<h2>${p?'Editar pedido':'Poner un pedido'}</h2><label class="f">Tipo<select id="pd-t">${opt('dia','Cada día (vuelve a cero a medianoche)',p?.tipo)}${opt('puntual','Puntual',p?.tipo)}${opt('rares','Rares',p?.tipo)}</select></label>
+ <label class="f">Material<select id="pd-m">${p&&!hay?opt(p.material,p.material,p.material):''}${mats.map(g=>`<optgroup label="${esc(g.g)}">${g.l.filter(o=>o.b!=='C').map(o=>opt(o.n,o.n,p?.material)).join('')}</optgroup>`).join('')}</select></label>
+ <label class="f">Cantidad<input id="pd-c" type="number" min="1" max="100000000" inputmode="numeric" value="${p?p.cantidad:''}" placeholder="Ej. 30000"></label>
+ <label class="f">Para qué (opcional)<input id="pd-p" maxlength="80" value="${esc(p?.para)}" placeholder="Ej. Para hacer cmats"></label>
+ <p class="warn" id="pd-w" hidden></p><div class="fa"><button class="btn" type="button" data-close="1">Volver</button><button class="btn pri" type="button" data-pd="g|${esc(p?.id||'')}">${p?'Guardar':'Poner'}</button></div>`);
+}
+async function pedDo(b){
+ const[k,id]=b.dataset.pd.split('|'),p=PED?.pedidos.find(x=>x.id===id),path='/api/pedidos'+(id?'/'+encodeURIComponent(id):'');
+ if(k==='n'){pedForm();return}
+ if(id&&!p)return;
+ if(k==='e'){pedForm(p);return}
+ if(k==='a'){
+  dlg(`<h2>Aportar ${esc(p.material)}</h2><p>${p.para?esc(p.para)+'. ':''}${p.lleva<p.cantidad?`Faltan <b>${num(p.cantidad-p.lleva)}</b>.`:'Ya está completo, pero puedes sumar más.'}</p><label class="f">Cuánto has dejado en la facility<input id="pd-c" type="number" min="1" max="1000000" inputmode="numeric" placeholder="Ej. 1500"></label><p class="warn" id="pd-w" hidden></p><div class="fa"><button class="btn" type="button" data-close="1">Volver</button><button class="btn pri" type="button" data-pd="s|${esc(id)}">Apuntar</button></div>`);
+  $('pd-c').focus();return;
+ }
+ if(k==='x'&&!b.dataset.ok){b.dataset.ok=1;b.textContent='¿Seguro?';return}
+ b.disabled=true;
+ try{
+  if(k==='s'){
+   const cantidad=Math.floor(+$('pd-c').value);
+   await api('/api/recoleccion','POST',{pedido:id,cantidad,destino:'facility'});PED=await api('/api/pedidos');
+   const q=PED.pedidos.find(x=>x.id===id);toast(`Apuntado: ${num(cantidad)} de ${p.material}.${q?` Va por el ${pct(q)} %.`:''}`);
+  }else if(k==='x'){PED=await api(path,'DELETE');toast('Pedido cerrado.')}
+  else{PED=await api(path,p?'PUT':'POST',{tipo:$('pd-t').value,material:$('pd-m').value,cantidad:$('pd-c').value,para:$('pd-p').value.trim()});toast(p?'Guardado.':'Pedido puesto.')}
+  if($('info').open)$('info').close();
+ }catch(err){const w=$('info').open&&$('pd-w');if(w){w.hidden=false;w.textContent=err.message}else toast(err.message);b.disabled=false}
+ pedDraw();
 }
 function extra(){
+ if(S.vista==='ped'){pedDraw();return}
  if(S.vista==='sug'){sugList();return}
  if(S.vista==='men'){msgDraw();return}
  if(S.vista==='aju'){ajuDraw();return}
@@ -168,7 +221,7 @@ function extra(){
   const tot=[...REC.totales].sort((a,b)=>b.n-a.n);
   const jefe=LIVE?U.editar:['oficial','mando'].includes(S.rol),me=meId();
   $('rlista').innerHTML=!tot.length?'<div class="empty">Nadie ha apuntado nada en los últimos 30 días.</div>':`<div class="tcaja"><h3>Dejado en la facility en los últimos 30 días</h3><table><thead><tr><th>Material</th><th class="num">Cantidad</th></tr></thead><tbody>${tot.map(r=>`<tr><td>${esc(r.material)}</td><td class="num"><b>${num(r.n)}</b></td></tr>`).join('')}</tbody></table></div>
-  <div class="tcaja"><h3>Lo último</h3><table><thead><tr><th>Quién</th><th class="izq">Qué</th><th class="izq">Dónde</th><th></th></tr></thead><tbody>${REC.ultimas.map(r=>`<tr><td>${esc(r.por)}<small>${new Date(r.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}, ${hm(r.t)}</small></td><td class="izq"><b>${num(r.cantidad)}</b> ${esc(r.material)}</td><td class="izq">${esc(r.region||'Sin indicar')}${r.nota?`<small>${esc(r.nota)}</small>`:''}</td><td>${r.porId===me||jefe?`<button type="button" class="mini" data-rx="${esc(r.id)}">Borrar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+  <div class="tcaja"><h3>Lo último</h3><table><thead><tr><th>Quién</th><th class="izq">Qué</th><th class="izq">Dónde</th><th></th></tr></thead><tbody>${REC.ultimas.map(r=>`<tr><td>${esc(r.por)}<small>${new Date(r.t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}, ${hm(r.t)}</small></td><td class="izq"><b>${num(r.cantidad)}</b> ${esc(r.material)}</td><td class="izq">${esc(r.region||'Sin indicar')}${r.nota?`<small>${esc(r.nota)}</small>`:''}${r.ped?'<small>Para un pedido</small>':''}</td><td>${r.porId===me||jefe?`<button type="button" class="mini" data-rx="${esc(r.id)}">Borrar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
  }else if(S.vista==='est'){
   const t=(h,l,u,v)=>`<div class="tcaja"><h3>${h}</h3>${l.length?`<table><thead><tr><th>Nombre</th><th class="num">${u}</th></tr></thead><tbody>${l.map((x,i)=>`<tr class="${x.id===meId()?'yo':''}"><td>${i+1}. ${esc(x.name)}</td><td class="num">${num(x.n)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">${v}</div>`}</div>`;
   $('est').innerHTML=`<div class="tabs">${[[7,'Últimos 7 días'],[30,'Últimos 30 días'],[0,'Desde el principio']].map(([d,n])=>`<button type="button" data-dias="${d}" aria-pressed="${DIAS===d}">${n}</button>`).join('')}</div>`+(EST?`<div class="ests">${t('Quién crea más',EST.crean,'Actividades','Aún no ha empezado ninguna actividad.')}${t('Quién participa más',EST.participan,'Actividades','Aún no ha participado nadie.')}${t('Quién deja más en la facility',EST.recogen,'Unidades','Aún no hay nada apuntado.')}</div><p class="hint">Cuentan las actividades que ya han empezado y no se han cancelado. Participar es estar apuntado, también en las que crea uno mismo.</p>`:'<div class="empty">Cargando…</div>');
@@ -176,7 +229,7 @@ function extra(){
 }
 $('rfrm').addEventListener('submit',async e=>{
  e.preventDefault();
- const r={material:$('r-mat').value,cantidad:Math.floor(+$('r-cant').value),destino:'facility',region:$('r-reg').value,nota:$('r-nota').value.trim()};
+ const r={material:$('r-mat').value,cantidad:Math.floor(+$('r-cant').value),destino:'facility',region:$('r-reg').value,nota:$('r-nota').value.trim(),pedido:$('r-ped').value};
  $('r-ok').disabled=true;
  try{
   if(LIVE)REC=await api('/api/recoleccion','POST',r);
@@ -226,7 +279,7 @@ async function delRec(b){
 }
 
 // ---------- mensajes del bot ----------
-let MSG=null,AJ=null,AR=null,AM=null;
+let MSG=null,AJ=null,AR=null,AM=null,AP=null;
 const fecha=t=>`${new Date(t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}, ${hm(t)}`;
 const opt=(v,n,sel,dis)=>`<option value="${esc(v)}"${v===sel?' selected':''}${dis?' disabled':''}>${esc(n)}</option>`;
 const canOpt=(l,sel)=>l.map(c=>opt(c.id,`#${c.name}${c.cat?` (${c.cat})`:''}${c.ok?'':' · el bot no puede escribir'}`,sel,!c.ok)).join('');
@@ -260,10 +313,14 @@ const AJS={
  rangos:['Rangos y roles de Discord',()=>{
   if(!AJ.roles)return SINDC;
   const usados=new Set(RO.flatMap(k=>AR.roles[k])),nom=id=>AJ.roles.find(r=>r.id===id)?.name||id;
-  return `<p class="hint">Cada nivel lo dan uno o varios roles de Discord. Si alguien tiene varios, cuenta el más alto. ${esc(RN.mando)} es quien puede entrar en estos ajustes.</p>`+[...RO].reverse().map(k=>`<div class="niv"><label class="f">Nombre en la web<input data-nom="${k}" maxlength="20" value="${esc(AR.nombres[k])}"></label><div><div class="rols">${AR.roles[k].map(id=>`<button type="button" data-rq="${esc(id)}" aria-label="Quitar ${esc(nom(id))}">${esc(nom(id))}</button>`).join('')||'<span class="hint">Ningún rol</span>'}</div><select data-ra="${k}" aria-label="Añadir un rol a ${esc(AR.nombres[k])}"><option value="">Añadir un rol…</option>${AJ.roles.filter(r=>!usados.has(r.id)).map(r=>opt(r.id,r.name)).join('')}</select></div></div>`).join('')+`<label class="f">Quien no tenga ninguno de esos roles entra como<select data-c="defecto">${['recluta','soldado'].map(k=>opt(k,AR.nombres[k],AR.defecto)).join('')}</select></label>`}],
+  return `<p class="hint">Cada nivel lo dan uno o varios roles de Discord. Si alguien tiene varios, cuenta el más alto. ${esc(RN.mando)} es quien puede entrar en estos ajustes.</p>`+[...RO].reverse().map(k=>`<div class="niv"><label class="f">Nombre en la web<input data-nom="${k}" maxlength="20" value="${esc(AR.nombres[k])}"></label><div><div class="rols">${AR.roles[k].map(id=>`<button type="button" data-rq="${esc(id)}" aria-label="Quitar ${esc(nom(id))}">${esc(nom(id))}</button>`).join('')||'<span class="hint">Ningún rol</span>'}</div><select data-ra="${k}" aria-label="Añadir un rol a ${esc(AR.nombres[k])}"><option value="">Añadir un rol…</option>${AJ.roles.filter(r=>!usados.has(r.id)).map(r=>opt(r.id,r.name)).join('')}</select></div></div>`).join('')+`<label class="f">Quien no tenga ninguno de esos roles entra como<select data-c="defecto">${opt('no','No entra: no es del batallón',AR.defecto)}${['recluta','soldado'].map(k=>opt(k,AR.nombres[k],AR.defecto)).join('')}</select></label>`}],
  niveles:['Qué puede hacer cada nivel',()=>{
   const s=(k,t)=>`<label class="f">${t}<select data-c="${k}">${['soldado','oficial','mando'].map(r=>opt(r,r==='mando'?'Solo '+RN[r]:`${RN[r]} y superiores`,AJ.niveles[k])).join('')}</select></label>`;
-  return `<p class="hint">Marca qué tipos de actividad puede crear cada nivel. Esta tabla se guarda sola.</p><div class="tcaja"><table id="perms2"></table></div><div class="fg">${s('editar','Editar o cancelar actividades de otros')}${s('mensajes','Escribir mensajes con el bot')}${s('propaganda','Publicar propaganda')}</div>`}],
+  return `<p class="hint">Marca qué tipos de actividad puede crear cada nivel. Esta tabla se guarda sola.</p><div class="tcaja"><table id="perms2"></table></div><div class="fg">${s('editar','Editar o cancelar actividades de otros')}${s('mensajes','Escribir mensajes con el bot')}${s('propaganda','Publicar propaganda')}${s('pedidos','Poner y cerrar pedidos')}</div>`}],
+ pedidos:['Quién ve los pedidos',()=>{
+  if(!AJ.roles)return SINDC;
+  const nom=id=>AJ.roles.find(r=>r.id===id)?.name||id;
+  return `<p class="hint">Solo los ve quien tenga alguno de estos roles de Discord, aunque sea miembro del batallón. ${esc(RN.mando)} los ve siempre. Lo que se aporta a un pedido tampoco sale en Recolección a los demás.</p><div><div class="rols">${AP.map(id=>`<button type="button" data-pq="${esc(id)}" aria-label="Quitar ${esc(nom(id))}">${esc(nom(id))}</button>`).join('')||`<span class="hint">Ningún rol: ahora solo los ve ${esc(RN.mando)}</span>`}</div><label class="f">Añadir un rol<select data-pa2="1"><option value="">Elige…</option>${AJ.roles.filter(r=>!AP.includes(r.id)).map(r=>opt(r.id,r.name)).join('')}</select></label></div>`}],
  canales:['Canales de Discord',()=>{
   if(!AJ.canales)return SINDC;
   const s=(k,t,v)=>`<label class="f">${t}<select data-c="${k}">${opt('',v,AJ.canal[k]||'')}${canOpt(AJ.canales,AJ.canal[k])}</select></label>`;
@@ -275,11 +332,11 @@ const AJS={
 };
 const SINDC='<p class="warn">Discord no contesta ahora mismo. Recarga en un minuto.</p>';
 function ajuSec(k){
- const f=$('aju').querySelector(`[data-aj="${k}"]`),[h,b]=AJS[k],c=AJ.cambios[k],no=(k==='rangos'&&!AJ.roles)||(k==='canales'&&!AJ.canales);
+ const f=$('aju').querySelector(`[data-aj="${k}"]`),[h,b]=AJS[k],c=AJ.cambios[k],no=(['rangos','pedidos'].includes(k)&&!AJ.roles)||(k==='canales'&&!AJ.canales);
  f.innerHTML=`<h2>${h}</h2>${b()}<div class="row"><span class="hint">${c?`Último cambio: ${esc(c.por)}, ${fecha(c.t)}`:''}</span><button class="btn pri" ${no?'disabled':''}>Guardar</button></div>`;
  if(k==='niveles')$('perms2').innerHTML=permsHTML(true);
 }
-function ajuCopia(){AR=JSON.parse(JSON.stringify(AJ.rangos));AM=AJ.menciones.map(x=>({...x}))}
+function ajuCopia(){AR=JSON.parse(JSON.stringify(AJ.rangos));AM=AJ.menciones.map(x=>({...x}));AP=[...AJ.verPedidos]}
 function ajuDraw(todo){
  if(!AJ){$('aju').innerHTML='<div class="empty">Cargando…</div>';return}
  if(!todo&&$('aju').querySelector('[data-aj]'))return;
@@ -301,20 +358,23 @@ $('aju').addEventListener('submit',async e=>{
  let v=Object.fromEntries([...f.querySelectorAll('[data-c]')].map(i=>[i.dataset.c,i.value.trim()]));
  if(k==='rangos'){ajuNom();v={...AR,defecto:v.defecto}}
  if(k==='menciones')v={lista:AM};
+ if(k==='pedidos')v={roles:AP};
  try{
   await ajuPut(k,v);
-  if(k==='rangos')AR=JSON.parse(JSON.stringify(AJ.rangos));if(k==='menciones')AM=AJ.menciones.map(x=>({...x}));
+  if(k==='rangos')AR=JSON.parse(JSON.stringify(AJ.rangos));if(k==='menciones')AM=AJ.menciones.map(x=>({...x}));if(k==='pedidos')AP=[...AJ.verPedidos];
   ajuSec(k);render();toast(k==='rangos'?'Guardado. Cada uno verá su nivel nuevo al recargar la web.':'Guardado.');
  }catch(err){toast(err.message);b.disabled=false}
 });
 $('aju').addEventListener('change',e=>{
  const d=e.target.dataset;
  if(d.ra&&e.target.value){ajuNom();AR.roles[d.ra].push(e.target.value);ajuSec('rangos')}
+ else if(d.pa2&&e.target.value){AP.push(e.target.value);ajuSec('pedidos')}
  else if(d.mn)AM[d.mn].n=e.target.value;else if(d.mr)AM[d.mr].r=e.target.value;
 });
 async function ajuDo(b){
  const d=b.dataset;
  if(d.rq){ajuNom();for(const k of RO)AR.roles[k]=AR.roles[k].filter(x=>x!==d.rq);ajuSec('rangos')}
+ else if(d.pq){AP=AP.filter(x=>x!==d.pq);ajuSec('pedidos')}
  else if(d.mq){AM.splice(+d.mq,1);ajuSec('menciones')}
  else if(d.ma){AM.push({n:'',r:''});ajuSec('menciones')}
  else if(d.pr){
@@ -353,7 +413,7 @@ function render(){
  const nadie=LIVE&&(!U||VC==='visita'),fuera=nadie&&!ESPERA;pintaPublica(fuera);
  $('pub').hidden=!fuera;$('tab').hidden=$('how').hidden=fuera;$('nueva').hidden=$('manos').hidden=nadie;
  if(nadie){
-  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=$('cal').hidden=$('rec').hidden=$('est').hidden=$('sug').hidden=$('men').hidden=$('aju').hidden=$('ban').hidden=true;document.querySelector('aside').hidden=false;$('tab').classList.remove('calv');$('lista').hidden=false;
+  $('stats').innerHTML='';$('tabs').innerHTML='';$('chips').innerHTML='';$('views').hidden=$('cal').hidden=$('ped').hidden=$('rec').hidden=$('est').hidden=$('sug').hidden=$('men').hidden=$('aju').hidden=$('ban').hidden=true;document.querySelector('aside').hidden=false;$('tab').classList.remove('calv');$('lista').hidden=false;
   $('nueva').disabled=$('manos').disabled=true;
   $('lista').innerHTML='<div class="empty">Cargando…</div>';
   $('preview').innerHTML='<div class="empty">Aquí verás cómo queda el aviso del bot.</div>';
@@ -371,12 +431,12 @@ function render(){
  $('nueva').disabled=$('manos').disabled=!nt.length;
  $('views').hidden=false;
  $('views').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S.vista===b.dataset.vista));
- if((S.vista==='sug'&&!LIVE)||(S.vista==='men'&&!U?.escribir)||(S.vista==='aju'&&!U?.jefe))S.vista='tablon';
- $('views').querySelector('[data-vista=men]').hidden=!U?.escribir;$('views').querySelector('[data-vista=aju]').hidden=!U?.jefe;
+ if((S.vista==='ped'&&!U?.pedidos)||(S.vista==='sug'&&!LIVE)||(S.vista==='men'&&!U?.escribir)||(S.vista==='aju'&&!U?.jefe))S.vista='tablon';
+ $('views').querySelector('[data-vista=ped]').hidden=!U?.pedidos;$('views').querySelector('[data-vista=men]').hidden=!U?.escribir;$('views').querySelector('[data-vista=aju]').hidden=!U?.jefe;
  const cal=S.vista==='cal';
  const ex=S.vista in BAN;$('views').querySelector('[data-vista=sug]').hidden=!LIVE;
  $('ban').hidden=!ex;if(ex&&$('ban').dataset.v!==S.vista){const[k,h,p,z]=BAN[S.vista];$('ban').dataset.v=S.vista;$('ban').style.backgroundImage=`linear-gradient(90deg,#2f4d63 34%,transparent 58%),url(img/escena-${z||k}.webp)`;$('ban').innerHTML=`<img src="img/${k}.webp" alt=""><div><h2>${h}</h2><p>${p}</p></div>`}
- $('tabs').hidden=$('lista').hidden=cal||ex;$('chips').hidden=ex;$('cal').hidden=!cal;$('rec').hidden=S.vista!=='rec';$('est').hidden=S.vista!=='est';$('sug').hidden=S.vista!=='sug';$('men').hidden=S.vista!=='men';$('aju').hidden=S.vista!=='aju';
+ $('tabs').hidden=$('lista').hidden=cal||ex;$('chips').hidden=ex;$('cal').hidden=!cal;$('ped').hidden=S.vista!=='ped';$('rec').hidden=S.vista!=='rec';$('est').hidden=S.vista!=='est';$('sug').hidden=S.vista!=='sug';$('men').hidden=S.vista!=='men';$('aju').hidden=S.vista!=='aju';
  document.querySelector('aside').hidden=ex;$('tab').classList.toggle('calv',cal||ex);
  $('tabs').innerHTML=Object.entries(F).map(([k,[n,f]])=>`<button type="button" data-f="${k}" aria-pressed="${S.filtro===k}">${n}<small>${acts.filter(f).length}</small></button>`).join('');
  $('chips').innerHTML=`<button type="button" data-t="" aria-pressed="${!S.tipo}">Todos los tipos</button>`+Object.entries(T).map(([k,v])=>`<button type="button" data-t="${k}" style="--c:${v.c}" aria-pressed="${S.tipo===k}"><span class="dot"></span>${v.n}</button>`).join('');
@@ -686,7 +746,7 @@ $('frm').addEventListener('submit',async e=>{
 // ---------- eventos ----------
 $('rol').addEventListener('change',async e=>{
  if(!LIVE){S.rol=e.target.value;render();return}
- verComo(e.target.value);MSG=AJ=REC=EST=SUG=null;$('men').innerHTML=$('aju').innerHTML='';
+ verComo(e.target.value);MSG=AJ=REC=EST=SUG=PED=null;$('men').innerHTML=$('aju').innerHTML='';
  await loadLive();scrollTo(0,0);
  toast(!VC?'Vuelves a tu rango.':VC==='visita'?'Así la ve quien no ha entrado.':VC==='admin'?'Tienes todos los permisos. Lo que hagas es real y sale a tu nombre.':`Ves la web como ${RN[VC]}. Lo que hagas es real y sale a tu nombre.`);
 });
@@ -704,7 +764,8 @@ document.addEventListener('click',async e=>{
  else if(d.dias!==undefined){DIAS=+d.dias;EST=null;render();loadExtra()}
  else if(d.rx)delRec(b)
  else if(d.mx)msgDel(b)
- else if(d.rq||d.mq||d.ma||d.pr)ajuDo(b)
+ else if(d.pd)await pedDo(b);
+ else if(d.rq||d.pq||d.mq||d.ma||d.pr)ajuDo(b)
  else if(d.sf!==undefined||d.sv||d.se||d.sx||d.sg)await sugDo(b);
  else if(d.w!==undefined){S.semana=d.w==='0'?0:S.semana+(+d.w);render()}
  else if(d.f){S.filtro=d.f;render()}
