@@ -12,6 +12,7 @@ const REG={
  'blue rose':['','540227541080866857/10b2e7e0562fe08bc3833f6a2c0aa2eb'],
  'dig':['Dignity of War','90078410642034688/a_2d992b2125fa32d4140de8589174d949'],
  'fcf':['Force de Combat Francophone, en francés','1125790880922607616/51bc0a86f276f647918dcf7f35c2c0ba'],
+ 'fears':['Frontline Expeditionary Assault Ranger Squadron','726065124800069732/337ee5c829e1a11bd18c83574660f949'],
  'legio':['Legio X Equestris, en francés','825969495490560020/b23b5cff63fe171db0c6a2a44a272738']};
 function aesir(t){
  if(!$('ae-reg'))return;
